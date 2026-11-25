@@ -1,0 +1,197 @@
+"""Main window: FluentWindow navigation + top bar, status bar and collapsible log console."""
+from __future__ import annotations
+
+import logging
+
+from PySide6.QtCore import QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
+from qfluentwidgets import FluentIcon as FIF
+from qfluentwidgets import (
+    FluentWindow, InfoBar, InfoBarPosition, NavigationItemPosition, Theme, qconfig, setTheme, setThemeColor)
+
+from app.bootstrap import BootstrapResult
+from config.constants import APP_NAME, ThemeName
+from core.devices.device_manager import ScanSummary
+from ui.components.log_console import LogConsole
+from ui.components.status_bar import AppStatusBar
+from ui.components.topbar import TopBar
+from ui.context import UiContext
+from ui.navigation import NAV_ITEMS, NavItem
+from ui.pages.adb_tools import AdbToolsPage
+from ui.pages.base_page import BasePage
+from ui.pages.bundle_creator import BundleCreatorPage
+from ui.pages.dashboard import DashboardPage
+from ui.pages.diagnostics import DiagnosticsPage
+from ui.pages.fastboot import FastbootPage
+from ui.pages.firmware_analyzer import FirmwareAnalyzerPage
+from ui.pages.firmware_comparator import FirmwareComparatorPage
+from ui.pages.logs import LogsPage
+from ui.pages.mtk_flasher import MtkFlasherPage
+from ui.pages.plugins import PluginsPage
+from ui.pages.sessions import SessionsPage
+from ui.pages.settings import SettingsPage
+from ui.pages.task_manager import TaskManagerPage
+from ui.theme import themed_stylesheet
+from ui.theme.design_tokens import DARK
+from services.task_service import Task, TaskStatus
+from workers.base_worker import EventBridge, UiBridge
+from workers.device_worker import DeviceMonitorThread
+
+log = logging.getLogger(__name__)
+
+PAGES: dict[str, type[BasePage]] = {
+    "dashboard": DashboardPage, "mtk_flasher": MtkFlasherPage, "fastboot": FastbootPage, "adb_tools": AdbToolsPage,
+    "firmware_analyzer": FirmwareAnalyzerPage, "firmware_comparator": FirmwareComparatorPage,
+    "bundle_creator": BundleCreatorPage, "task_manager": TaskManagerPage, "sessions": SessionsPage,
+    "diagnostics": DiagnosticsPage, "plugins": PluginsPage, "logs": LogsPage,
+}
+
+
+def apply_theme(name: str) -> None:
+    setTheme({"dark": Theme.DARK, "light": Theme.LIGHT}.get(name, Theme.AUTO))
+    setThemeColor(DARK.accent)
+
+
+class MainWindow(FluentWindow):
+    def __init__(self, boot: BootstrapResult) -> None:
+        super().__init__()
+        self._boot = boot
+        from config.settings import SettingsManager
+        from core.devices.device_manager import DeviceManager
+        from app.event_bus import EventBus
+
+        c = boot.container
+        self._sm = c.resolve(SettingsManager)
+        s = self._sm.settings
+        apply_theme(s.theme if s.theme in {t.value for t in ThemeName} else "dark")
+        self.setWindowTitle(APP_NAME)
+        self.resize(1280, 820)
+        self.setMinimumSize(980, 640)
+
+        self.ui = UiBridge()
+        self.events = EventBridge(c.resolve(EventBus))
+        self.monitor = DeviceMonitorThread(c.resolve(DeviceManager), s.device_poll_interval_ms)
+        self.ctx = UiContext(boot, self.navigate, self.ui, self.events, self.monitor)
+
+        self.pages: dict[str, QWidget] = {}
+        for item in NAV_ITEMS:
+            page = self._build_page(item)
+            self.pages[item.key] = page
+            icon = getattr(FIF, item.icon, FIF.APPLICATION)
+            pos = NavigationItemPosition.BOTTOM if item.bottom else NavigationItemPosition.TOP
+            self.addSubInterface(page, icon, item.title, pos)
+        self.navigationInterface.setExpandWidth(230)
+        self.stackedWidget.currentChanged.connect(self._page_changed)
+
+        self.topbar = TopBar(self.navigate, lambda: self.ctx.notifier.history, self)
+        self.status = AppStatusBar(self)
+        self.console = LogConsole(s.log_console_visible, self)
+        self._install_chrome()
+        self._restyle()
+        qconfig.themeChanged.connect(lambda _t: self._restyle())
+
+        self.status.set_mode(s.operation_mode)
+        self.events.notification.connect(self._toast)
+        self.events.task_updated.connect(self._task_status)
+        self.monitor.scanned.connect(self._scanned)
+        self.monitor.failed.connect(lambda e: self.status.set_connection(f"scan error: {e}"))
+        c.resolve(EventBus).subscribe("flash.speed", lambda txt: self.ui.post(lambda: self.status.set_speed(str(txt))))
+        self._sidebar_collapsed = False
+        self._shortcuts()
+        self.monitor.start()
+        log.info("Main window ready with %d pages", len(self.pages))
+
+    # ---- construction
+    def _build_page(self, item: NavItem) -> BasePage:
+        if item.key == "settings":
+            return SettingsPage(item, self.ctx, self._settings_applied)
+        return PAGES[item.key](item, self.ctx)
+
+    def _install_chrome(self) -> None:
+        """Wrap the page stack: top bar above, log console + status bar below."""
+        host = next((lay for lay in (getattr(self, "hBoxLayout", None), getattr(self, "widgetLayout", None))
+                     if lay is not None and lay.indexOf(self.stackedWidget) >= 0), None)
+        if host is None:
+            log.warning("Could not locate the page stack layout; top bar/status bar/console are not shown")
+            return
+        idx = host.indexOf(self.stackedWidget)
+        host.removeWidget(self.stackedWidget)
+        container = QWidget(self)
+        col = QVBoxLayout(container)
+        col.setContentsMargins(0, 0, 0, 0)
+        col.setSpacing(0)
+        col.addWidget(self.topbar)
+        col.addWidget(self.stackedWidget, 1)
+        col.addWidget(self.console)
+        col.addWidget(self.status)
+        host.insertWidget(idx, container, 1)
+
+    def _restyle(self) -> None:
+        app = QApplication.instance()
+        if app is not None:
+            app.setStyleSheet(themed_stylesheet())
+
+    def _shortcuts(self) -> None:
+        for seq, fn in (("Ctrl+K", self.topbar.focus_search), ("Ctrl+L", self.console.toggle),
+                        ("Ctrl+B", self._toggle_sidebar), ("F5", self.monitor.request_scan),
+                        ("Ctrl+,", lambda: self.navigate("settings")), ("Ctrl+1", lambda: self.navigate("dashboard"))):
+            QShortcut(QKeySequence(seq), self, activated=fn)
+
+    # ---- behaviour
+    def navigate(self, key: str) -> None:
+        page = self.pages.get(key)
+        if page is not None:
+            self.switchTo(page)
+
+    def _page_changed(self, _index: int) -> None:
+        page = self.stackedWidget.currentWidget()
+        if isinstance(page, BasePage):
+            try:
+                page.on_show()
+            except Exception:
+                log.exception("on_show failed for %s", page.objectName())
+
+    def _toggle_sidebar(self) -> None:
+        self._sidebar_collapsed = not self._sidebar_collapsed
+        try:
+            self.navigationInterface.toggle()
+        except AttributeError:
+            log.warning("This QFluentWidgets version has no navigation toggle()")
+
+    def _settings_applied(self) -> None:
+        s = self._sm.settings
+        apply_theme(s.theme)
+        self._restyle()
+        self.status.set_mode(s.operation_mode)
+
+    def _scanned(self, summary: ScanSummary) -> None:
+        dm = self.ctx.devices
+        self.status.set_device(dm.overall_status())
+        self.status.set_connection(f"{summary.total} device(s)" + (" - scan notes in Dashboard" if summary.errors else ""))
+
+    def _task_status(self, t: Task) -> None:
+        active = [x for x in self.ctx.tasks.list() if x.status in (TaskStatus.RUNNING, TaskStatus.PAUSED)]
+        if active:
+            a = active[0]
+            self.status.set_task(f"{a.name} {a.progress:.0f}%" + (f" (+{len(active) - 1})" if len(active) > 1 else ""))
+        else:
+            self.status.set_task("idle")
+            self.status.set_speed("-")
+
+    def _toast(self, n) -> None:
+        fn = {"success": InfoBar.success, "warning": InfoBar.warning, "error": InfoBar.error}.get(n.level, InfoBar.info)
+        fn(n.title, n.message, duration=6000 if n.level == "error" else 3500, position=InfoBarPosition.TOP_RIGHT, parent=self)
+
+    def closeEvent(self, e) -> None:  # noqa: N802 (Qt API)
+        s = self._sm.settings
+        s.log_console_visible = self.console.is_expanded()
+        s.sidebar_collapsed = self._sidebar_collapsed
+        try:
+            self._sm.save()
+        except OSError:
+            log.exception("Could not save settings on exit")
+        self.monitor.stop()
+        self.console.detach()
+        self._boot.shutdown()
+        super().closeEvent(e)

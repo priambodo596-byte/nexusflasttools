@@ -1,0 +1,81 @@
+# Nexus Flash Studio
+
+*One Platform. Every Device. Smarter Firmware Operations.*
+
+Desktop firmware management suite (Python 3.11+, PySide6 + QFluentWidgets). Target: Windows 10/11 x64 (Linux for development).
+
+## Status
+
+| Area | State |
+|---|---|
+| Dashboard, Settings, Logs, Task Manager, Sessions, Diagnostics, Plugins | Implemented |
+| ADB / Fastboot tools (via Android Platform Tools) | Implemented; state-changing actions need Hardware Mode + confirmation |
+| USB / COM detection, classification (VID/PID hint) | Implemented (read-only) |
+| Firmware analyzer, integrity scanner (JSON/HTML), compatibility checker, comparator | Implemented |
+| Bundle creator (ZIP / .nfb) + validator | Implemented. FTF is **not** implemented |
+| MediaTek scatter parser, flash planning, safety validation, **simulator** | Implemented |
+| **MediaTek hardware flashing (mtkclient adapter)** | **Not integrated.** `MTKFlashAdapter` refuses to run and reports E3003; it never claims success |
+
+The GUI has been written against the QFluentWidgets API but must be verified on a machine with PySide6 installed (see Known limitations).
+
+## Setup (Windows)
+
+```powershell
+cd C:\flastools
+py -3.11 -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+python main.py
+```
+
+Install Android Platform Tools separately (adb/fastboot on PATH, or set the path in Settings). USB enumeration through pyusb needs a libusb backend; COM-port detection works without it.
+
+## Tests
+
+```powershell
+python -m pytest
+```
+
+No physical device is needed. GUI modules are not imported by the test suite (113 tests).
+
+## Build
+
+```powershell
+.\build.ps1        # produces dist\NexusFlashStudio\NexusFlashStudio.exe
+```
+
+## Safety model
+
+- Modes: **Simulation** (default, writes nothing), **Read-only Diagnostic**, **Hardware** (needs validated adb/fastboot).
+- Protected partitions (nvram, nvdata, nvcfg, protect1/2, proinfo, persist, efuse, seccfg, frp, ...) are never auto-selected and are rejected by the flash validator and by Fastboot flashing.
+- Bootloader-level partitions (preloader, lk, ...) need an extra typed confirmation. "Format All" is disabled by default and needs an enable switch plus two confirmations.
+- No IMEI changes, FRP/auth/security-lock bypass, or automatic bootloader unlocking exist in this application.
+- Destructive tasks are never retried automatically.
+
+## Architecture
+
+```
+ui/            presentation (Qt only here): pages, components, theme
+app/ services/ application layer: bootstrap, event bus, task queue, sessions, plugins
+core/ config/  domain: devices, android tools, mtk, firmware, packaging, diagnostics, safety
+database/ utils/ workers/   infrastructure: SQLite + migrations, hashing/subprocess, Qt thread bridges
+```
+
+- Background work: every heavy action runs through `TaskService` (worker threads, cancel/pause/timeout/progress). Results return to the GUI thread via `UiBridge` (queued signal). Device detection runs in `DeviceMonitorThread` (QThread).
+- Plugins: `plugins/<name>/plugin.json` (+ entrypoint defining `Plugin(NexusPlugin)`); nothing runs until enabled and each capability is granted.
+- Database: `nexus.db` with `PRAGMA user_version` migrations (append to `database/database.py::MIGRATIONS`).
+
+## Integrating MediaTek hardware flashing
+
+See the guide at the top of `core/mtk/mtk_adapter.py`. Implement the interfaces in `core/mtk/interfaces.py` on top of `mtkclient`, verify on real hardware, then set `INTEGRATED = True`.
+
+## Verification reports
+
+- `docs/PHASE9_VERIFICATION.md` - audit fixes and what is still untested.
+
+## Known limitations
+
+- GUI code is unverified on a live Qt install; QFluentWidgets API differences between versions may need small fixes (the chrome installer in `ui/main_window.py` logs a warning if it cannot find the page stack layout).
+- Legacy brace-style scatter files are rejected with a clear error; only the modern `partition_index` format is parsed.
+- ADB/Fastboot require Platform Tools; `adb devices` may start the adb server.
+- Driver status is reported from detected devices only; use Windows Device Manager for driver changes.
