@@ -41,8 +41,11 @@ No physical device is needed. GUI modules are not imported by the test suite (11
 ## Build
 
 ```powershell
-.\build.ps1        # produces dist\NexusFlashStudio\NexusFlashStudio.exe
+.\build.ps1             # produces dist\NexusFlashStudio\NexusFlashStudio.exe
+.\build_installer.ps1   # produces installer_output\NexusFlashStudio_Setup.exe + its .sha256.txt
 ```
+
+Both are unsigned by default. To sign, set `$env:NXS_SIGN_CMD` to your `signtool.exe` command (with `{file}` as a placeholder for the file being signed) *before* running `build.ps1`, then run `build_installer.ps1` in the same session -- see the comments at the top of each script and of `nxs_installer.iss`. Signing needs a code signing certificate, which this project does not provide.
 
 ## Run from source
 
