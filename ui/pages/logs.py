@@ -1,11 +1,11 @@
 """Log viewer for the rotating log file."""
 from __future__ import annotations
 
-import os
 import shutil
-import sys
 from collections import deque
 
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QWidget
 from qfluentwidgets import ComboBox, PushButton, SearchLineEdit
 
@@ -62,7 +62,7 @@ class LogsPage(BasePage):
 
     def open_folder(self) -> None:
         folder = str(self.ctx.boot.paths.logs_dir)
-        if sys.platform == "win32":
-            os.startfile(folder)  # type: ignore[attr-defined]
-        else:
-            self.ctx.toast("info", "Log folder", folder)
+        # QDesktopServices uses the platform handler (Explorer / xdg-open / Finder), so one code path covers all OSes.
+        if QDesktopServices.openUrl(QUrl.fromLocalFile(folder)):
+            return
+        self.ctx.toast("warning", "Could not open the log folder automatically", folder)

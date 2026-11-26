@@ -12,6 +12,7 @@ from core.errors import NexusError
 from core.mtk.models import FlashMode, FlashPlan, FlashProgress, FlashState, ScatterFile
 from core.mtk.pipeline import FlashPipeline
 from core.safety import risk_level
+from utils.file_utils import safe_child_path
 
 log = logging.getLogger(__name__)
 
@@ -43,13 +44,19 @@ def validate_plan(plan: FlashPlan) -> list[str]:
             problems.append(f"'{name}' is a protected partition (identity/security data) and cannot be written.")
         elif level == "high" and not plan.high_risk_confirmed:
             problems.append(f"'{name}' is high risk and needs explicit high-risk confirmation.")
+        image: Path | None = None
         if not p.file_name or p.file_name.upper() == "NONE":
             problems.append(f"'{name}' has no image file in the scatter.")
-        elif not (fw / p.file_name).is_file():
-            problems.append(f"Image '{p.file_name}' for '{name}' is missing.")
+        else:
+            image = safe_child_path(fw, p.file_name)       # the scatter is untrusted: stay inside the firmware folder
+            if image is None:
+                problems.append(f"Image path '{p.file_name}' for '{name}' is outside the firmware folder.")
+            elif not image.is_file():
+                problems.append(f"Image '{p.file_name}' for '{name}' is missing.")
+                image = None
         if p.size is None or p.linear_start is None:
             problems.append(f"'{name}' has an invalid address/size.")
-        elif (fw / p.file_name).is_file() and (fw / p.file_name).stat().st_size > p.size > 0:
+        elif image is not None and image.stat().st_size > p.size > 0:
             problems.append(f"Image '{p.file_name}' is larger than partition '{name}'.")
     if plan.scatter.errors:
         problems.append(f"Scatter file has {len(plan.scatter.errors)} error(s); fix them first.")
@@ -103,7 +110,14 @@ class MockFlashEngine(BaseFlashEngine):
                  pipeline: FlashPipeline) -> FlashProgress:
         fw = Path(plan.firmware_dir)
         by_name = {p.name: p for p in plan.scatter.partitions}
-        sizes = {n: (fw / by_name[n].file_name).stat().st_size for n in plan.selected}
+
+        def image_size(part: str) -> int:
+            target = safe_child_path(fw, by_name[part].file_name)
+            if target is None:
+                raise FlashRejected([f"Image path for '{part}' is outside the firmware folder."])
+            return target.stat().st_size
+
+        sizes = {n: image_size(n) for n in plan.selected}
         total = sum(sizes.values())
         prog = FlashProgress(total_bytes=total, simulated=True, connected=True)
 

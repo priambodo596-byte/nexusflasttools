@@ -10,6 +10,7 @@ from pathlib import Path
 from core.errors import NexusError
 from core.mtk.models import Partition, ScatterFile, ScatterIssue
 from core.safety import risk_level
+from utils.file_utils import safe_child_path
 
 _TOP_RE = re.compile(r"^-\s+(\w+)\s*:\s*(.*)$")
 _KV_RE = re.compile(r"^\s+(?:-\s+)?(\w+)\s*:\s*(.*)$")
@@ -134,7 +135,13 @@ def _check_file(p: Partition, sc: ScatterFile, base_dir: Path | None) -> None:
     if base_dir is None:
         p.file_status = "Not checked"
         return
-    if (base_dir / p.file_name).is_file():
+    target = safe_child_path(base_dir, p.file_name)
+    if target is None:
+        # A scatter file is untrusted input: an image name must never point outside the firmware folder.
+        p.file_status = "Unsafe path"
+        sc.issues.append(ScatterIssue("error", f"image path '{p.file_name}' is outside the firmware folder", p.name))
+        return
+    if target.is_file():
         p.file_status = "OK"
     else:
         p.file_status = "Missing"

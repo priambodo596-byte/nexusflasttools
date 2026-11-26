@@ -1,4 +1,6 @@
-# Runtime (tested target: Python 3.11-3.13, Windows 10/11 x64). Verify pins with: pip install -r requirements.txt
+# Runtime (declared target: Python 3.11-3.13, Windows 10/11 x64). Python newer than 3.13 runs with a startup warning
+# because dependency compatibility there is unverified. Lower bounds only; the versions actually installed on the
+# development machine are recorded in requirements-snapshot.txt. Install with: pip install -r requirements.txt
 PySide6>=6.6
 PySide6-Fluent-Widgets>=1.5
 platformdirs>=4.0

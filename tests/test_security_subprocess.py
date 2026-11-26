@@ -6,6 +6,7 @@ redacted command logging. No physical device required.
 """
 from __future__ import annotations
 
+import sys
 import threading
 from pathlib import Path
 
@@ -17,6 +18,9 @@ from utils.process_utils import (
     validate_args,
     validate_executable,
 )
+
+
+_SLEEPER = [sys.executable, "-c", "import time; time.sleep(60)"]   # portable long-running command
 
 
 def test_command_string_rejected() -> None:
@@ -45,41 +49,46 @@ def test_valid_argument_list() -> None:
 
 
 def test_run_command_ok() -> None:
-    res = run_command(["echo", "hello"])
+    res = run_command([sys.executable, "-c", "print('hello')"])
     assert res.ok
     assert res.returncode == 0
     assert "hello" in res.stdout
 
 
 def test_run_command_not_ok() -> None:
-    res = run_command(["echo", "x"], expected_codes=(0,))  # echo always 0 on success
+    res = run_command([sys.executable, "-c", "pass"], expected_codes=(0,))
     # Use a command that fails
-    res = run_command(["false"]) if _has_false() else run_command(["cmd", "/c", "exit 1"])
+    res = run_command([sys.executable, "-c", "raise SystemExit(1)"])
     assert not res.ok
     assert res.returncode != 0
 
 
 def test_expected_codes() -> None:
-    res = run_command(["echo", "x"], expected_codes=(0, 1))
+    res = run_command([sys.executable, "-c", "raise SystemExit(1)"], expected_codes=(0, 1))
     assert res.ok
 
 
 def test_timeout_cancels_process() -> None:
-    res = run_command(["ping", "-n", "30", "127.0.0.1"], timeout=0.5)
+    res = run_command(_SLEEPER, timeout=0.5)
     assert res.timed_out or res.cancelled
     assert not res.ok
 
 
 def test_cancel_event() -> None:
     cancel = threading.Event()
-    res = run_command(["ping", "-n", "30", "127.0.0.1"], timeout=30, cancel=cancel)
-    cancel.set()
-    assert res.cancelled or res.timed_out
+    timer = threading.Timer(0.3, cancel.set)     # cancel while the command is still running
+    timer.start()
+    try:
+        res = run_command(_SLEEPER, timeout=30, cancel=cancel)
+    finally:
+        timer.cancel()
+    assert res.cancelled
+    assert not res.timed_out
     assert not res.ok
 
 
 def test_output_limited() -> None:
-    res = run_command(["ping", "-n", "5", "127.0.0.1"], max_output=100)
+    res = run_command([sys.executable, "-c", "print('x' * 100000)"], max_output=100)
     # Output should be truncated or bounded
     assert len(res.stdout) <= 100 + 1024  # small tolerance for chunk boundary
 

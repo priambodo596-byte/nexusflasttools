@@ -88,13 +88,15 @@ class AppSettings:
         problems: list[str] = []
         defaults = AppSettings()
 
-        if self.theme not in {t.value for t in ThemeName}:
+        # Type checks come first: a valid JSON file can still hold a list/number where text is expected.
+        if not isinstance(self.theme, str) or self.theme not in {t.value for t in ThemeName}:
             problems.append(f"theme={self.theme!r} invalid, using {defaults.theme!r}")
             self.theme = defaults.theme
-        if self.operation_mode not in {m.value for m in OperationMode}:
+        if not isinstance(self.operation_mode, str) or self.operation_mode not in {m.value for m in OperationMode}:
             problems.append(f"operation_mode={self.operation_mode!r} invalid, using simulation")
             self.operation_mode = defaults.operation_mode
-        if self.log_level.upper() not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
+        if not isinstance(self.log_level, str) \
+                or self.log_level.upper() not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             problems.append(f"log_level={self.log_level!r} invalid, using INFO")
             self.log_level = defaults.log_level
         else:

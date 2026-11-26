@@ -38,9 +38,13 @@ class FirmwareComparatorPage(BasePage):
         self.root.addStretch(1)
 
     def run(self) -> None:
-        pa, pb = Path(self.a.text() or "."), Path(self.b.text() or ".")
-        if not pa.exists() or not pb.exists():
+        ta, tb = self.a.text().strip(), self.b.text().strip()
+        if not ta or not tb:       # an empty field must never fall back to "." (the current working directory)
             self.ctx.toast("warning", "Select both firmware sources")
+            return
+        pa, pb = Path(ta), Path(tb)
+        if not pa.exists() or not pb.exists():
+            self.ctx.toast("warning", "Firmware source not found", f"A: {pa}\nB: {pb}")
             return
         hashes = self.hashes.isChecked()
         self.btn.setEnabled(False)

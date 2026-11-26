@@ -41,8 +41,20 @@ class SessionsPage(BasePage):
         s = self.ctx.sessions.get(self.table.item(rows[0].row(), 0).text())
         if s is None:
             return
+        # Stored JSON passes through log redaction and may be damaged; show it raw instead of crashing the page.
+        device = _loads(s["device_json"], {})
+        parts = _loads(s["partitions_json"], [])
+        parts_text = ", ".join(str(x) for x in parts) if isinstance(parts, list) and parts else "-"
+        device_text = json.dumps(device) if device != {} or s["device_json"] in ("{}", "") else s["device_json"]
         self.detail.setPlainText(
             f"Session #{s['id']}\nMode: {s['mode']}   Simulated: {'yes' if s['simulated'] else 'no'}\n"
             f"Started: {s['started']}   Finished: {s['finished'] or '-'}   Result: {s['result']}\n"
-            f"Firmware source: {s['firmware_source']}\nDevice: {json.dumps(json.loads(s['device_json']))}\n"
-            f"Selected partitions: {', '.join(json.loads(s['partitions_json'])) or '-'}\n\n{s['logs']}")
+            f"Firmware source: {s['firmware_source']}\nDevice: {device_text}\n"
+            f"Selected partitions: {parts_text}\n\n{s['logs']}")
+
+
+def _loads(text: str, default):
+    try:
+        return json.loads(text)
+    except (TypeError, ValueError):
+        return default

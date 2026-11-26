@@ -38,9 +38,13 @@ def _dev_dict(d) -> dict:
 def run_diagnostics(adb_path: str = "", fastboot_path: str = "") -> DiagnosticReport:
     rep = DiagnosticReport()
     rt = check_runtime()
-    rep.python = {"version": rt.python_version, "supported": rt.python_ok, "executable": sys.executable}
+    rep.python = {"version": rt.python_version, "supported": rt.python_ok, "executable": sys.executable,
+                  "untested": rt.python_untested}
     rep.platform = {"system": platform.system(), "release": platform.release(), "machine": platform.machine()}
     rep.dependencies = [asdict(d) for d in rt.dependencies]
+    if rt.python_untested:
+        rep.issues.append(f"Python {rt.python_version} is newer than the declared target range (3.11-3.13); "
+                          "dependency compatibility is unverified.")
     for d in rt.missing_required:
         rep.issues.append(f"Missing required dependency: pip install {d.requirement}")
     for d in rt.missing_optional:

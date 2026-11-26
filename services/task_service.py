@@ -153,24 +153,32 @@ class TaskService:
 
     def cancel(self, task_id: str) -> None:
         t = self._tasks[task_id]
-        t.cancel_event.set()
-        t.resume_event.set()
-        if t.status is TaskStatus.QUEUED:
+        with self._lock:                    # same lock as the worker's claim in _loop: no cancelled task can start
+            t.cancel_event.set()
+            t.resume_event.set()
+            queued = t.status is TaskStatus.QUEUED
+            if queued:
+                t.status = TaskStatus.CANCELLED      # claimed here, so the worker loop skips it
+        if queued:
             self._finish(t, TaskStatus.CANCELLED, "")
 
     def pause(self, task_id: str) -> None:
         t = self._tasks[task_id]
-        if t.status is TaskStatus.RUNNING:
+        with self._lock:                    # _finish takes the same lock: a finished task can never turn PAUSED
+            if t.status is not TaskStatus.RUNNING:
+                return
             t.resume_event.clear()
             t.status = TaskStatus.PAUSED
-            self._emit(t)
+        self._emit(t)
 
     def resume(self, task_id: str) -> None:
         t = self._tasks[task_id]
-        if t.status is TaskStatus.PAUSED:
+        with self._lock:
+            if t.status is not TaskStatus.PAUSED:
+                return
             t.status = TaskStatus.RUNNING
             t.resume_event.set()
-            self._emit(t)
+        self._emit(t)
 
     def retry(self, task_id: str) -> Task:
         """Re-submit a FAILED/CANCELLED task. Destructive hardware tasks are never retried automatically."""
@@ -188,7 +196,9 @@ class TaskService:
         path.write_text(text + "\n", encoding="utf-8")
         return path
 
-    def shutdown(self, wait: float = 3.0) -> None:
+    def shutdown(self, wait: float = 3.0) -> list[str]:
+        """Ask every task to stop and join the workers. Returns the names of threads that are still alive
+        (a job that never calls ``ctx.check()`` or a blocking subprocess), so the caller can report them."""
         for t in self.list(include_internal=True):
             if t.status not in FINAL:
                 t.cancel_event.set()
@@ -198,6 +208,7 @@ class TaskService:
         end = time.monotonic() + wait
         for th in self._threads:
             th.join(max(0.0, end - time.monotonic()))
+        return [th.name for th in self._threads if th.is_alive()]
 
     # ---- internals
     def _emit(self, task: Task) -> None:
@@ -208,13 +219,18 @@ class TaskService:
             task = self._q.get()
             if task is None:
                 return
-            if task.status is not TaskStatus.QUEUED:
-                continue
+            with self._lock:                # claim atomically; cancel() uses the same lock
+                if task.status is not TaskStatus.QUEUED:
+                    continue
+                task.status, task.started_at = TaskStatus.RUNNING, datetime.now()
             self._run(task)
 
     def _run(self, task: Task) -> None:
         token = set_operation_id(task.id)
-        task.status, task.started_at = TaskStatus.RUNNING, datetime.now()
+        with self._lock:
+            if task.status is TaskStatus.QUEUED:     # normally already claimed by _loop
+                task.status = TaskStatus.RUNNING
+            task.started_at = task.started_at or datetime.now()
         task.deadline = time.monotonic() + task.timeout if task.timeout else None
         self._emit(task)
         ctx = TaskContext(task, self)
@@ -235,7 +251,8 @@ class TaskService:
             reset_operation_id(token)
 
     def _finish(self, task: Task, status: TaskStatus, error: str) -> None:
-        task.status, task.error, task.finished_at = status, error, datetime.now()
+        with self._lock:
+            task.status, task.error, task.finished_at = status, error, datetime.now()
         if error:
             task.log.append(f"[{task.finished_at:%H:%M:%S}] ERROR {error}")
         self._emit(task)

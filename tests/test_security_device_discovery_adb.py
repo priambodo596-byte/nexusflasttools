@@ -5,6 +5,8 @@ device. Uses simulators; no physical device required.
 """
 from __future__ import annotations
 
+import pytest
+
 from core.hardware.adapter import HardwareAdapter, HardwareBackend
 from core.hardware.simulator.adb_simulator import AdbSimulator
 
@@ -51,8 +53,8 @@ def test_adb_device_info() -> None:
     adapter = HardwareAdapter(backend=HardwareBackend.SIMULATED)
     adapter.scenario_connected_device()
     info = adapter.adb_device_info("SIMULATED-SERIAL-001")
-    assert "manufacturer" in info
-    assert "model" in info
+    assert "ro.product.manufacturer" in info
+    assert "ro.product.model" in info
 
 
 def test_adb_profile_chipset_unknown() -> None:

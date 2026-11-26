@@ -10,6 +10,7 @@ never mistaken for real hardware validation.
 """
 from __future__ import annotations
 
+import logging
 from enum import Enum
 from typing import Optional
 
@@ -22,6 +23,8 @@ from core.hardware.simulator.fastboot_simulator import FastbootSimulator
 from core.hardware.simulator.mtk_simulator import MediaTekSimulator
 from core.mtk.mtk_adapter import MTKFlashAdapter
 from core.safety import ModeGuard
+
+log = logging.getLogger(__name__)
 
 
 class HardwareBackend(Enum):
@@ -100,6 +103,7 @@ class HardwareAdapter:
                 profile_from_adb_info(d.serial, self._real_adb.device_info(d.serial)) for d in infos
             ]
         except Exception:
+            log.exception("Real ADB discovery failed")
             return []
 
     def discover_fastboot(self) -> list[DeviceProfile]:
@@ -116,6 +120,7 @@ class HardwareAdapter:
                 for d in infos
             ]
         except Exception:
+            log.exception("Real fastboot discovery failed")
             return []
 
     def discover_mtk(self) -> list[DeviceProfile]:
@@ -144,6 +149,7 @@ class HardwareAdapter:
         try:
             return self._real_adb.device_info(serial)
         except Exception:
+            log.exception("Real ADB device_info failed")
             return {}
 
     def fastboot_device_info(self, serial: str) -> dict[str, str]:
@@ -161,6 +167,7 @@ class HardwareAdapter:
         try:
             return self._real_fastboot.device_info(serial)
         except Exception:
+            log.exception("Real fastboot device_info failed")
             return {}
 
     # ---- simulator configuration (simulated backend only)

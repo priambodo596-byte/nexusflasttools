@@ -37,8 +37,13 @@ class SessionRepository:
         self.db = db
 
     def next_id(self, today: str) -> str:
-        n = self.db.query("SELECT COUNT(*) c FROM sessions WHERE id LIKE ?", (f"{today}-%",))[0]["c"]
-        return f"{today}-{n + 1:03d}"
+        """Next free ``<today>-NNN``. Uses the highest existing suffix, not COUNT(*): a count repeats an id as soon as
+        any row of that day is missing, and the primary key would then reject the new session."""
+        rows = self.db.query(
+            "SELECT MAX(CAST(SUBSTR(id, ?) AS INTEGER)) m FROM sessions WHERE id LIKE ?",
+            (len(today) + 2, f"{today}-%"))
+        last = rows[0]["m"] if rows and rows[0]["m"] is not None else 0
+        return f"{today}-{int(last) + 1:03d}"
 
     def create(self, sid: str, mode: str, device: dict, firmware_source: str, partitions: list[str],
                simulated: bool) -> None:

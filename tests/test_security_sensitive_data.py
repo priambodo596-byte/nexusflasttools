@@ -15,9 +15,11 @@ from utils.fs_security import restrict_file, restrict_dir
 
 
 def test_mask_serial() -> None:
-    assert mask_serial("ABCDEF123456") == "AB****3456"
-    assert mask_serial("short") == "short"  # below min length
-    assert mask_serial("") == ""
+    # Convention (see utils/masking.py and test_device_manager): keep first 2 and last 2 characters.
+    assert mask_serial("ABCDEF123456") == "AB********56"
+    assert mask_serial("short") == "sh*rt"
+    assert mask_serial("abc") == "***"          # 4 characters or fewer are fully masked
+    assert mask_serial("") == "-"
 
 
 def test_redact_text_serial() -> None:

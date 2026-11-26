@@ -9,3 +9,5 @@ build/
 data/
 portable.flag
 .pytest_cache/
+
+installer_output/

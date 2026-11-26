@@ -12,7 +12,7 @@ from utils.redaction import RedactingFormatter, redact_text, register_secret
 
 def test_serial_still_masked() -> None:
     """Regression: serial masking still works (F8 from Phase 9)."""
-    assert mask_serial("REAL-SERIAL-12345") == "RE****2345"
+    assert mask_serial("REAL-SERIAL-12345") == "RE" + "*" * 13 + "45"
 
 
 def test_command_string_still_rejected() -> None:

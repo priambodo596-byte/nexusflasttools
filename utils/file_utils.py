@@ -1,7 +1,28 @@
 """File helpers."""
 from __future__ import annotations
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+
+
+def safe_child_path(base: Path, name: str) -> Path | None:
+    """Resolve ``name`` (taken from untrusted input such as a scatter file) so it stays inside ``base``.
+
+    Returns None for an empty name, an absolute path, a drive or ``:`` (alternate data stream), control
+    characters, a ``..`` component, or a result that resolves outside ``base`` (for example through a symlink).
+    Both ``/`` and ``\\`` count as separators on every platform, so a Windows-style name cannot slip through on Linux.
+    """
+    text = (name or "").strip()
+    if not text or ":" in text or any(ord(c) < 32 for c in text):
+        return None
+    win = PureWindowsPath(text)
+    if not win.parts or win.is_absolute() or win.drive or win.root or ".." in win.parts:
+        return None
+    target = Path(base).joinpath(*win.parts)
+    try:
+        target.resolve().relative_to(Path(base).resolve())
+    except (ValueError, OSError):
+        return None
+    return target
 
 
 def human_size(n: int | float) -> str:

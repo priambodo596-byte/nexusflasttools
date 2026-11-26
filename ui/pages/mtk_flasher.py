@@ -289,7 +289,8 @@ class MtkFlasherPage(BasePage):
             ready, reasons = availability()
             text = ("Engine: MediaTek hardware adapter - " + ("ready" if ready else "NOT AVAILABLE: " + " ".join(reasons)))
             tinted(self.engine_label, "ok" if ready else "danger")
-            self.start_btn.setEnabled(True)
+            # Start stays disabled while the adapter is unavailable or an operation is already running.
+            self.start_btn.setEnabled(ready and self.current_task is None)
         elif mode is OperationMode.SIMULATION:
             text = "Engine: SIMULATION (MOCK). Nothing is written to any device."
             tinted(self.engine_label, "warn")
@@ -312,6 +313,12 @@ class MtkFlasherPage(BasePage):
         if guard_mode is OperationMode.READ_ONLY:
             self.ctx.toast("warning", "Flashing is disabled in Read-only mode")
             return
+        if guard_mode is OperationMode.HARDWARE:
+            ready, reasons = availability()
+            if not ready:      # refuse before any confirmation dialog or session record for an operation that cannot run
+                self.ctx.toast("error", "MediaTek hardware adapter is not available", " ".join(reasons))
+                self._refresh_engine_label()
+                return
         names = self.selected_names()
         plan = FlashPlan(sc, str(Path(sc.path).parent), names, mode, self.da_pick.text(), self.auth_pick.text(),
                          self.pre_pick.text(), 0, self.allow_format.isChecked(), False)

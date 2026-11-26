@@ -41,11 +41,22 @@ class BootstrapResult:
     interrupted_sessions: tuple[str, ...] = ()
 
     def shutdown(self) -> None:
+        """Deactivate plugins, stop task workers, close the database. Each step is isolated, so a failure in one
+        can never skip the next (the database must always be closed cleanly)."""
         try:
-            self.container.resolve(TaskService).shutdown()
+            self.container.resolve(PluginService).shutdown()
+        except Exception:
+            log.exception("Error while deactivating plugins")
+        try:
+            alive = self.container.resolve(TaskService).shutdown()
+            if alive:
+                log.warning("Task workers still running after the shutdown timeout: %s", ", ".join(alive))
+        except Exception:
+            log.exception("Error while stopping the task service")
+        try:
             self.container.resolve(Database).close()
         except Exception:
-            log.exception("Error during shutdown")
+            log.exception("Error while closing the database")
 
 
 def bootstrap(project_root: Path, force_portable: bool | None = None) -> BootstrapResult:
@@ -69,6 +80,9 @@ def bootstrap(project_root: Path, force_portable: bool | None = None) -> Bootstr
         log.info("Optional dependency not installed: %s", dep.requirement)
     if not runtime.python_ok:
         log.error("Unsupported Python %s", runtime.python_version)
+    elif runtime.python_untested:
+        log.warning("Python %s is newer than the declared target range (3.11-3.13); "
+                    "PySide6 / Fluent-Widgets / PyInstaller compatibility is unverified.", runtime.python_version)
 
     bus = EventBus()
     db = Database(paths.data_dir / "nexus.db")

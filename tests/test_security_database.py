@@ -28,8 +28,8 @@ def test_database_wal_mode(tmp_path: Path) -> None:
     db = Database(tmp_path / "nexus.db")
     try:
         # WAL journal mode should be active
-        row = db.query("PRAGMA journal_mode").fetchone()
-        assert row[0].lower() == "wal"
+        row = db.query("PRAGMA journal_mode")[0][0]
+        assert row.lower() == "wal"
     finally:
         db.close()
 
@@ -109,10 +109,8 @@ def test_finish_cannot_overwrite_requires_inspection(tmp_path: Path) -> None:
         sid = "20261125-003"
         repo.create(sid, "hardware", {}, "", [], False)
         repo.mark_interrupted()  # sets REQUIRES_INSPECTION
-        changed = repo.db.execute_count(
-            "UPDATE sessions SET result='SUCCESS' WHERE id=?", (sid,)
-        )
         # finish() uses a conditional UPDATE that won't overwrite REQUIRES_INSPECTION
+        repo.finish(sid, "SUCCESS", "some logs")
         result = repo.db.query("SELECT result FROM sessions WHERE id=?", (sid,))[0]
         assert result["result"] == "REQUIRES_INSPECTION"
     finally:

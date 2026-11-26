@@ -100,12 +100,12 @@ def kill_process_tree(proc: subprocess.Popen) -> None:
                            stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=10, creationflags=flags)
         else:
             os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
-    except Exception:       # noqa: BLE001 - fall back to killing just the parent
-        pass
+    except Exception as exc:       # noqa: BLE001 - fall back to killing just the parent
+        log.debug("Process-tree kill failed for pid %s (%s); falling back to killing the parent only", proc.pid, exc)
     try:
         proc.kill()
-    except Exception:       # noqa: BLE001
-        pass
+    except Exception as exc:       # noqa: BLE001 - already exited is normal here
+        log.debug("proc.kill() for pid %s: %s", proc.pid, exc)
 
 
 class _Capture(threading.Thread):

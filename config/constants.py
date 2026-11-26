@@ -8,6 +8,7 @@ APP_ID = "NexusFlashStudio"
 APP_VERSION = "0.1.0"
 APP_TAGLINE = "One Platform. Every Device. Smarter Firmware Operations."
 MIN_PYTHON = (3, 11)
+TESTED_PYTHON_MAX = (3, 13)   # newest minor release this project's dependency pins were validated against
 
 SETTINGS_SCHEMA_VERSION = 1
 PORTABLE_FLAG_FILENAME = "portable.flag"

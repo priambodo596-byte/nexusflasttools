@@ -56,6 +56,11 @@ class PluginService:
         self.active[m.name] = load_plugin(m, PluginContext(frozenset(self.granted(m.name))))
         log.info("Plugin activated: %s %s", m.name, m.version, extra={"tag": "PLUGIN"})
 
+    def shutdown(self) -> None:
+        """Deactivate every active plugin (called once when the application closes)."""
+        for name in list(self.active):
+            self.deactivate(name)
+
     def deactivate(self, name: str) -> None:
         p = self.active.pop(name, None)
         if p is not None:

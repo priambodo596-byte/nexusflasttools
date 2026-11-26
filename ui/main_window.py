@@ -95,7 +95,7 @@ class MainWindow(FluentWindow):
         self.events.notification.connect(self._toast)
         self.events.task_updated.connect(self._task_status)
         self.monitor.scanned.connect(self._scanned)
-        self.monitor.failed.connect(lambda e: self.status.set_connection(f"scan error: {e}"))
+        self.monitor.failed.connect(self._scan_failed)      # bound method of a QObject: delivered in the GUI thread
         c.resolve(EventBus).subscribe("flash.speed", lambda txt: self.ui.post(lambda: self.status.set_speed(str(txt))))
         self._sidebar_collapsed = False
         self._shortcuts()
@@ -169,6 +169,9 @@ class MainWindow(FluentWindow):
         dm = self.ctx.devices
         self.status.set_device(dm.overall_status())
         self.status.set_connection(f"{summary.total} device(s)" + (" - scan notes in Dashboard" if summary.errors else ""))
+
+    def _scan_failed(self, message: str) -> None:
+        self.status.set_connection(f"scan error: {message}")
 
     def _task_status(self, t: Task) -> None:
         active = [x for x in self.ctx.tasks.list() if x.status in (TaskStatus.RUNNING, TaskStatus.PAUSED)]

@@ -48,7 +48,7 @@ def test_fastboot_unsupported_command() -> None:
     adapter = HardwareAdapter(backend=HardwareBackend.SIMULATED)
     adapter.scenario_unsupported_command()
     with pytest.raises(TimeoutError):
-        adapter.fastboot_device_info("SIMULATED-FASTBOOT-001")
+        adapter._fastboot.getvar("SIMULATED-FASTBOOT-001", "unsupported-var")
 
 
 def test_fastboot_device_disconnected() -> None:

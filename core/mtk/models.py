@@ -50,7 +50,7 @@ class Partition:
     type: str = ""
     operation_type: str = ""
     protection: str = "normal"       # critical | high | medium | normal
-    file_status: str = "Unknown"     # OK | Missing | No file | Not checked
+    file_status: str = "Unknown"     # OK | Missing | No file | Not checked | Unsafe path
     selected: bool = False
 
     @property
