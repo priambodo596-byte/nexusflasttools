@@ -1,0 +1,1 @@
+﻿"""Update detection (GitHub manifest)."""

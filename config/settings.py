@@ -74,6 +74,7 @@ class AppSettings:
     operation_mode: str = OperationMode.SIMULATION.value
     sidebar_collapsed: bool = False
     log_console_visible: bool = True
+    check_updates_on_startup: bool = True
     log_level: str = "INFO"
     device_poll_interval_ms: int = 2000
     adb_path: str = ""
@@ -105,7 +106,7 @@ class AppSettings:
                 or not 250 <= self.device_poll_interval_ms <= 60_000:
             problems.append("device_poll_interval_ms must be an integer 250-60000, using 2000")
             self.device_poll_interval_ms = defaults.device_poll_interval_ms
-        for name in ("sidebar_collapsed", "log_console_visible"):
+        for name in ("sidebar_collapsed", "log_console_visible", "check_updates_on_startup"):
             if not isinstance(getattr(self, name), bool):
                 problems.append(f"{name} must be a boolean, using default")
                 setattr(self, name, getattr(defaults, name))

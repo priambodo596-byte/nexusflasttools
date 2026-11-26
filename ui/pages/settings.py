@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 
 from PySide6.QtWidgets import QWidget
-from qfluentwidgets import BodyLabel, ComboBox, PrimaryPushButton, SpinBox
+from qfluentwidgets import BodyLabel, CheckBox, ComboBox, PrimaryPushButton, SpinBox
 
 from config.constants import OperationMode, ThemeName
 from core.android.platform_tools import tool_status
@@ -72,6 +72,15 @@ class SettingsPage(BasePage):
         lay.addLayout(labeled("Log level", self.log_level, self))
         self.root.addWidget(c)
 
+        c, lay = card("Updates", self)
+        self.check_updates = CheckBox("Check for a new version on startup", self)
+        self.check_updates.setChecked(s.check_updates_on_startup)
+        lay.addWidget(self.check_updates)
+        lay.addWidget(muted("Reads a small version file from this project's GitHub repository. Nothing is downloaded "
+                            "or installed automatically, and no device or personal data is sent. "
+                            "Press Ctrl+U to check manually.", self))
+        self.root.addWidget(c)
+
         self.save_btn = PrimaryPushButton("Save and apply", self)
         self.save_btn.clicked.connect(self.save)
         self.root.addWidget(self.save_btn)
@@ -118,6 +127,7 @@ class SettingsPage(BasePage):
         s.theme, s.operation_mode = self.theme_box.currentData(), new_mode
         s.device_poll_interval_ms, s.adb_path, s.fastboot_path = self.poll.value(), self.adb.text(), self.fb.text()
         s.output_dir, s.log_level = self.out.text(), self.log_level.currentText()
+        s.check_updates_on_startup = self.check_updates.isChecked()
         problems = s.validate()
         if problems:
             self.ctx.toast("error", "Invalid settings", "; ".join(problems))

@@ -3,16 +3,18 @@ from __future__ import annotations
 
 import logging
 
-from PySide6.QtCore import QTimer
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets import (
-    FluentWindow, InfoBar, InfoBarPosition, NavigationItemPosition, Theme, qconfig, setTheme, setThemeColor)
+    FluentWindow, InfoBar, InfoBarPosition, NavigationItemPosition, PushButton, Theme, qconfig, setTheme,
+    setThemeColor)
 
 from app.bootstrap import BootstrapResult
-from config.constants import APP_NAME, ThemeName
+from config.constants import APP_NAME, APP_VERSION, ThemeName
 from core.devices.device_manager import ScanSummary
+from core.update.update_checker import UpdateResult, UpdateStatus
 from ui.components.log_console import LogConsole
 from ui.components.status_bar import AppStatusBar
 from ui.components.topbar import TopBar
@@ -37,8 +39,13 @@ from ui.theme.design_tokens import DARK
 from services.task_service import Task, TaskStatus
 from workers.base_worker import EventBridge, UiBridge
 from workers.device_worker import DeviceMonitorThread
+from workers.update_worker import UpdateCheckThread
 
 log = logging.getLogger(__name__)
+
+# An update check still waiting on the network at exit is parked here until Qt reports ``finished`` (same reason as the
+# device monitor: the Python wrapper must not be collected while the OS thread is running).
+_UPDATE_ORPHANS: set[UpdateCheckThread] = set()
 
 PAGES: dict[str, type[BasePage]] = {
     "dashboard": DashboardPage, "mtk_flasher": MtkFlasherPage, "fastboot": FastbootPage, "adb_tools": AdbToolsPage,
@@ -99,6 +106,9 @@ class MainWindow(FluentWindow):
         c.resolve(EventBus).subscribe("flash.speed", lambda txt: self.ui.post(lambda: self.status.set_speed(str(txt))))
         self._sidebar_collapsed = False
         self._shortcuts()
+        self._update_thread: UpdateCheckThread | None = None
+        if s.check_updates_on_startup:
+            QTimer.singleShot(4000, lambda: self.check_updates(manual=False))   # after the window is up
         self.monitor.start()
         log.info("Main window ready with %d pages", len(self.pages))
 
@@ -135,8 +145,33 @@ class MainWindow(FluentWindow):
     def _shortcuts(self) -> None:
         for seq, fn in (("Ctrl+K", self.topbar.focus_search), ("Ctrl+L", self.console.toggle),
                         ("Ctrl+B", self._toggle_sidebar), ("F5", self.monitor.request_scan),
-                        ("Ctrl+,", lambda: self.navigate("settings")), ("Ctrl+1", lambda: self.navigate("dashboard"))):
+                        ("Ctrl+,", lambda: self.navigate("settings")), ("Ctrl+1", lambda: self.navigate("dashboard")),
+                        ("Ctrl+U", lambda: self.check_updates(manual=True))):
             QShortcut(QKeySequence(seq), self, activated=fn)
+
+    # ---- updates (detection only: the user downloads from the GitHub release page)
+    def check_updates(self, manual: bool = False) -> None:
+        if self._update_thread is not None and self._update_thread.isRunning():
+            return
+        t = UpdateCheckThread(manual)       # no Qt parent: it may outlive the window (see closeEvent)
+        t.finished_check.connect(self._update_checked)     # bound method of a QObject: delivered in the GUI thread
+        self._update_thread = t
+        t.start()
+        if manual:
+            self.ctx.toast("info", "Checking for updates", "Contacting GitHub...")
+
+    def _update_checked(self, r: UpdateResult) -> None:
+        manual = bool(self._update_thread and self._update_thread.manual)
+        if r.status is UpdateStatus.AVAILABLE:
+            bar = InfoBar.info(f"Version {r.latest} is available", r.notes or f"You have {APP_VERSION}.",
+                               duration=-1, position=InfoBarPosition.TOP_RIGHT, parent=self)
+            btn = PushButton("Open download page", bar)
+            btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(r.url)))
+            bar.addWidget(btn)
+        elif manual and r.status is UpdateStatus.UP_TO_DATE:
+            self.ctx.toast("success", "You are up to date", f"Version {APP_VERSION} is the latest.")
+        elif manual:
+            self.ctx.toast("warning", "Could not check for updates", r.error or "Unknown error")
 
     # ---- behaviour
     def navigate(self, key: str) -> None:
@@ -195,6 +230,10 @@ class MainWindow(FluentWindow):
         except OSError:
             log.exception("Could not save settings on exit")
         self.monitor.stop()
+        ut = self._update_thread
+        if ut is not None and ut.isRunning() and not ut.wait(1000):
+            _UPDATE_ORPHANS.add(ut)                         # still waiting on the network: keep it alive until done
+            ut.finished.connect(lambda t=ut: _UPDATE_ORPHANS.discard(t))
         self.console.detach()
         self._boot.shutdown()
         super().closeEvent(e)
