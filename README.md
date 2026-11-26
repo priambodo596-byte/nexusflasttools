@@ -44,6 +44,27 @@ No physical device is needed. GUI modules are not imported by the test suite (11
 .\build.ps1        # produces dist\NexusFlashStudio\NexusFlashStudio.exe
 ```
 
+## Run from source
+
+Prefer to inspect or build it yourself? Use the Setup steps above (`pip install -r requirements.txt`, then `python main.py`). This is also the way to run the app if Windows blocks an unsigned installer.
+
+## Official releases and updates
+
+- The only official downloads are on the repository's **Releases** page: https://github.com/priambodo596-byte/nexusflasttools/releases
+- Every release lists the **SHA256** of its installer. Verify it before running:
+  ```powershell
+  Get-FileHash .\NexusFlashStudio_Setup.exe -Algorithm SHA256
+  ```
+- Builds from any other place (re-uploads, forks, "cracked" or "pro" copies) are not published by this project. Treat them as untrusted.
+- Unsigned installers can be blocked by Windows **Smart App Control** (no "Run anyway" option) or warned about by SmartScreen (**More info > Run anyway**). Signed releases will say so in their release notes; until then use the source route above.
+- The app checks for a newer version on startup by reading `version.json` from this repository (Settings can turn this off; **Ctrl+U** checks manually). It only notifies you and links to the Releases page; it never downloads or runs anything by itself.
+
+## License and name
+
+Licensed under the **GNU GPL v3** (see `LICENSE`). Third-party components keep their own licenses; note that PySide6-Fluent-Widgets is GPLv3 for non-commercial use and needs a commercial license for commercial products.
+
+The names "Nexus Flash Studio" and its logo identify the official releases. A fork or modified build must use a different name and must not present itself as the official project.
+
 ## Safety model
 
 - Modes: **Simulation** (default, writes nothing), **Read-only Diagnostic**, **Hardware** (needs validated adb/fastboot).
