@@ -43,16 +43,21 @@ def run(project_root: Path) -> int:
         lines = [f"- {d.module}: pip install {d.requirement}" for d in boot.runtime.missing_required]
         if not boot.runtime.python_ok:
             lines.append(f"- Python 3.11+ required (found {boot.runtime.python_version})")
-        sys.stderr.write("Nexus Flash Studio cannot start:\n" + "\n".join(lines) + "\n"
-                         "Run: pip install -r requirements.txt\n")
+        message = "Nexus Flash Studio cannot start:\n" + "\n".join(lines) + "\nRun: pip install -r requirements.txt\n"
+        # Write to stderr if available, otherwise use print (which may also fail if stdout is redirected)
+        if sys.stderr is not None:
+            sys.stderr.write(message)
+        else:
+            print(message, file=sys.__stderr__)
         boot.shutdown()
         return 2
 
     from PySide6.QtWidgets import QApplication
 
-    from ui.main_window import MainWindow
+    from ui.main_window import MainWindow, _app_icon
 
     app = QApplication(sys.argv)
+    app.setWindowIcon(_app_icon())
 
     # Batasi akses ke berkas dan folder log hanya untuk pengguna saat ini (hanya jalur GUI;
     # pytest tidak melewati sini, sehingga tidak terkena icacls/chmod).

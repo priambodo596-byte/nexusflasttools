@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import logging
+import sys
+from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl
-from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
+from PySide6.QtGui import QDesktopServices, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 from qfluentwidgets import FluentIcon as FIF
 from qfluentwidgets import (
@@ -47,6 +49,14 @@ log = logging.getLogger(__name__)
 # device monitor: the Python wrapper must not be collected while the OS thread is running).
 _UPDATE_ORPHANS: set[UpdateCheckThread] = set()
 
+
+def _app_icon() -> QIcon:
+    """Locate resources/icons/app.ico both when run from source and when frozen by PyInstaller (one-folder
+    build: resources/ sits next to the .exe, not next to this source file)."""
+    base = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[1]
+    path = base / "resources" / "icons" / "app.ico"
+    return QIcon(str(path)) if path.is_file() else QIcon()
+
 PAGES: dict[str, type[BasePage]] = {
     "dashboard": DashboardPage, "mtk_flasher": MtkFlasherPage, "fastboot": FastbootPage, "adb_tools": AdbToolsPage,
     "firmware_analyzer": FirmwareAnalyzerPage, "firmware_comparator": FirmwareComparatorPage,
@@ -73,6 +83,7 @@ class MainWindow(FluentWindow):
         s = self._sm.settings
         apply_theme(s.theme if s.theme in {t.value for t in ThemeName} else "dark")
         self.setWindowTitle(APP_NAME)
+        self.setWindowIcon(_app_icon())
         self.resize(1280, 820)
         self.setMinimumSize(980, 640)
 

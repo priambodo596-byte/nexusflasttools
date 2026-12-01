@@ -27,6 +27,7 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\NexusFlashStudio.exe
+SetupIconFile=C:\flastools\flastools\resources\icons\app.ico
 #ifdef SIGN
 SignTool=nxsign $f
 SignedUninstaller=yes
