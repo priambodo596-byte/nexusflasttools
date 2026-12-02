@@ -1,9 +1,12 @@
 """Update checker (no Qt). Reads a small JSON manifest hosted on GitHub and compares versions.
 
 Design rules:
-- Detection only. Nothing is downloaded or executed; the user opens the release page in the browser.
 - HTTPS only, and only hosts/paths belonging to this project's GitHub repository are accepted.
 - Never raises: every failure becomes an ``UpdateResult`` with a status, so a missing network never breaks the app.
+- A manifest's "url" always links the browser to the release. Automatic download and launch (see
+  update_installer.py) is a *separate*, opt-in step that only ever runs when the manifest also publishes a
+  "sha256" for that exact file; without it the UI falls back to "open the link" and nothing is downloaded or
+  executed automatically.
 """
 from __future__ import annotations
 
@@ -24,7 +27,13 @@ MAX_MANIFEST_BYTES = 64 * 1024
 DEFAULT_TIMEOUT_S = 6.0
 _MANIFEST_HOSTS = frozenset({"raw.githubusercontent.com"})
 _DOWNLOAD_HOSTS = frozenset({"github.com"})
+# GitHub serves the actual release asset bytes from this CDN after a redirect, via a one-time signed URL whose
+# path/query never match the repository's own path prefix -- so that prefix check is skipped for this host only
+# (see update_installer.download_installer). It is still https-only and nothing else is ever accepted.
+DOWNLOAD_REDIRECT_HOSTS = frozenset({"objects.githubusercontent.com"})
+DOWNLOAD_HOSTS = _DOWNLOAD_HOSTS                   # public alias: update_installer.py validates against this
 _VERSION_RE = re.compile(r"^v?(\d{1,6})(?:\.(\d{1,6})){0,3}$")
+_SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 
 class UpdateStatus(str, Enum):
@@ -41,6 +50,7 @@ class UpdateResult:
     url: str = RELEASES_PAGE_URL
     notes: str = ""
     error: str = ""
+    sha256: str = ""          # lowercase hex, 64 chars; empty means the manifest did not publish one
 
 
 def parse_version(text: object) -> tuple[int, ...]:
@@ -84,8 +94,10 @@ def parse_manifest(raw: bytes, current: str = APP_VERSION) -> UpdateResult:
         url = RELEASES_PAGE_URL                      # ignore a manifest link that points anywhere else
     notes = data.get("notes", "")
     notes = notes.strip()[:500] if isinstance(notes, str) else ""
+    sha = data.get("sha256", "")
+    sha = sha.strip().lower() if isinstance(sha, str) and _SHA256_RE.match(sha.strip()) else ""
     status = UpdateStatus.AVAILABLE if is_newer(latest, current) else UpdateStatus.UP_TO_DATE
-    return UpdateResult(status, current, latest, url, notes)
+    return UpdateResult(status, current, latest, url, notes, sha256=sha)
 
 
 def check_for_update(current: str = APP_VERSION, manifest_url: str = UPDATE_MANIFEST_URL,

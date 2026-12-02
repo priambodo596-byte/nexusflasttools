@@ -48,7 +48,14 @@ Write-Host ""
 Write-Host "Installer: $($setup.FullName)"
 Write-Host "SHA256:    $($hash.Hash)"
 $hash.Hash | Set-Content "$($setup.FullName).sha256.txt" -NoNewline
-Write-Host "(saved next to the installer as $($setup.Name).sha256.txt -- paste this hash into the GitHub release notes)"
+Write-Host "(saved next to the installer as $($setup.Name).sha256.txt)"
+Write-Host ""
+Write-Host "Next (release steps):"
+Write-Host "  1. Create a GitHub Release, attach $($setup.Name) (keep this exact file name)."
+Write-Host "  2. Paste the hash above into release notes AND into version.json's `"sha256`" field (lowercase is fine)."
+Write-Host "     This is also what turns on in-app one-click update: without a matching sha256 in version.json,"
+Write-Host "     the app's Update button only opens the release page instead of downloading automatically."
+Write-Host "  3. Bump version.json's `"version`" last, and push."
 
 if (-not $env:NXS_SIGN_CMD) {
     Write-Host ""

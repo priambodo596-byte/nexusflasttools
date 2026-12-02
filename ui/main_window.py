@@ -17,6 +17,8 @@ from app.bootstrap import BootstrapResult
 from config.constants import APP_NAME, APP_VERSION, ThemeName
 from core.devices.device_manager import ScanSummary
 from core.update.update_checker import UpdateResult, UpdateStatus
+from core.update.update_installer import launch_installer
+from ui.components.confirmation_dialog import confirm
 from ui.components.log_console import LogConsole
 from ui.components.status_bar import AppStatusBar
 from ui.components.topbar import TopBar
@@ -41,13 +43,14 @@ from ui.theme.design_tokens import DARK
 from services.task_service import Task, TaskStatus
 from workers.base_worker import EventBridge, UiBridge
 from workers.device_worker import DeviceMonitorThread
+from workers.update_download_worker import UpdateDownloadThread
 from workers.update_worker import UpdateCheckThread
 
 log = logging.getLogger(__name__)
 
-# An update check still waiting on the network at exit is parked here until Qt reports ``finished`` (same reason as the
-# device monitor: the Python wrapper must not be collected while the OS thread is running).
-_UPDATE_ORPHANS: set[UpdateCheckThread] = set()
+# An update check (or download) still waiting on the network at exit is parked here until Qt reports ``finished``
+# (same reason as the device monitor: the Python wrapper must not be collected while the OS thread is running).
+_UPDATE_ORPHANS: set[UpdateCheckThread | UpdateDownloadThread] = set()
 
 
 def _app_icon() -> QIcon:
@@ -102,7 +105,7 @@ class MainWindow(FluentWindow):
         self.navigationInterface.setExpandWidth(230)
         self.stackedWidget.currentChanged.connect(self._page_changed)
 
-        self.topbar = TopBar(self.navigate, lambda: self.ctx.notifier.history, self)
+        self.topbar = TopBar(self.navigate, lambda: self.ctx.notifier.history, self._on_update_button, self)
         self.status = AppStatusBar(self)
         self.console = LogConsole(s.log_console_visible, self)
         self._install_chrome()
@@ -118,6 +121,8 @@ class MainWindow(FluentWindow):
         self._sidebar_collapsed = False
         self._shortcuts()
         self._update_thread: UpdateCheckThread | None = None
+        self._download_thread: UpdateDownloadThread | None = None
+        self._last_update: UpdateResult | None = None
         if s.check_updates_on_startup:
             QTimer.singleShot(4000, lambda: self.check_updates(manual=False))   # after the window is up
         self.monitor.start()
@@ -174,18 +179,54 @@ class MainWindow(FluentWindow):
     def _update_checked(self, r: UpdateResult) -> None:
         manual = bool(self._update_thread and self._update_thread.manual)
         if r.status is UpdateStatus.AVAILABLE:
-            self.topbar.set_update_available(r.latest, r.url)
+            self._last_update = r
+            self.topbar.set_update_available(r.latest)
             bar = InfoBar.info(f"Version {r.latest} is available", r.notes or f"You have {APP_VERSION}.",
                                duration=-1, position=InfoBarPosition.TOP_RIGHT, parent=self)
             btn = PushButton("Open download page", bar)
             btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(r.url)))
             bar.addWidget(btn)
         else:
-            self.topbar.set_update_available("", "")    # no update, or the check failed: button stays hidden
+            self._last_update = None
+            self.topbar.set_update_available("")    # no update, or the check failed: button stays hidden
             if manual and r.status is UpdateStatus.UP_TO_DATE:
                 self.ctx.toast("success", "You are up to date", f"Version {APP_VERSION} is the latest.")
             elif manual:
                 self.ctx.toast("warning", "Could not check for updates", r.error or "Unknown error")
+
+    def _on_update_button(self) -> None:
+        """Topbar 'Update to X' button. With a published checksum: confirm, then download + verify + launch.
+        Without one, there is nothing to safely verify, so this only opens the release page instead."""
+        r = self._last_update
+        if r is None:
+            return
+        if not r.sha256:
+            QDesktopServices.openUrl(QUrl(r.url))
+            return
+        if self._download_thread is not None and self._download_thread.isRunning():
+            return
+        if not confirm(self, f"Update to {r.latest}?",
+                       f"This downloads the installer from GitHub, checks its checksum, then runs it.\n"
+                       f"{APP_NAME} will close so the installer can replace its files.\n\n"
+                       + (r.notes or "")):
+            return
+        self._download_thread = UpdateDownloadThread(r.url, r.sha256)
+        self._download_thread.finished_download.connect(self._update_downloaded)
+        self.ctx.toast("info", "Downloading update", f"Getting version {r.latest}...")
+        self._download_thread.start()
+
+    def _update_downloaded(self, path, error: str) -> None:
+        if not path:
+            self.ctx.toast("warning", "Update download failed", error or "Unknown error")
+            return
+        self.ctx.toast("success", "Update downloaded", "Starting the installer...")
+        try:
+            launch_installer(path)
+        except OSError as exc:
+            log.exception("Could not launch the downloaded installer")
+            self.ctx.toast("warning", "Could not start the installer", str(exc))
+            return
+        QTimer.singleShot(400, self.close)     # let the toast render, then quit so the installer can write files
 
     # ---- behaviour
     def navigate(self, key: str) -> None:
@@ -248,6 +289,10 @@ class MainWindow(FluentWindow):
         if ut is not None and ut.isRunning() and not ut.wait(1000):
             _UPDATE_ORPHANS.add(ut)                         # still waiting on the network: keep it alive until done
             ut.finished.connect(lambda t=ut: _UPDATE_ORPHANS.discard(t))
+        dt = self._download_thread
+        if dt is not None and dt.isRunning() and not dt.wait(1000):
+            _UPDATE_ORPHANS.add(dt)                         # a download in progress: let it finish (or fail) in peace
+            dt.finished.connect(lambda t=dt: _UPDATE_ORPHANS.discard(t))
         self.console.detach()
         self._boot.shutdown()
         super().closeEvent(e)

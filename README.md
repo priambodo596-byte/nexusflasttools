@@ -60,7 +60,10 @@ Prefer to inspect or build it yourself? Use the Setup steps above (`pip install 
   ```
 - Builds from any other place (re-uploads, forks, "cracked" or "pro" copies) are not published by this project. Treat them as untrusted.
 - Unsigned installers can be blocked by Windows **Smart App Control** (no "Run anyway" option) or warned about by SmartScreen (**More info > Run anyway**). Signed releases will say so in their release notes; until then use the source route above.
-- The app checks for a newer version on startup by reading `version.json` from this repository (Settings can turn this off; **Ctrl+U** checks manually). It only notifies you and links to the Releases page; it never downloads or runs anything by itself.
+- The app checks for a newer version on startup by reading `version.json` from this repository (Settings can turn this off; **Ctrl+U** checks manually). When a newer version is found, an "Update to X" button appears in the top bar (otherwise it stays hidden). What it does depends on `version.json`:
+  - If `version.json` publishes a matching `"sha256"` for that release's installer, clicking it downloads the installer, verifies the checksum, and runs it (the app closes first so the installer can replace its files). A checksum mismatch cancels the download; nothing unverified is ever run.
+  - Without a `sha256` (or if it doesn't match), clicking it just opens the release page in the browser -- same as before.
+  - `build_installer.ps1` prints the hash to paste into `version.json` after each build.
 
 ## License and name
 

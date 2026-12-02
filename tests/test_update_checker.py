@@ -72,3 +72,26 @@ def test_check_refuses_manifest_url_outside_the_repository():
     assert r.status is UpdateStatus.ERROR
     assert not is_trusted_url("http://raw.githubusercontent.com/priambodo596-byte/nexusflasttools/main/version.json",
                               uc._MANIFEST_HOSTS, uc.UPDATE_REPO_PATH_PREFIX)
+
+
+VALID_SHA = "a" * 64
+
+
+def test_valid_sha256_is_kept():
+    assert parse_manifest(_manifest(sha256=VALID_SHA), "1.0.0").sha256 == VALID_SHA
+
+
+def test_uppercase_sha256_is_normalized_to_lowercase():
+    assert parse_manifest(_manifest(sha256="A" * 64), "1.0.0").sha256 == "a" * 64
+
+
+@pytest.mark.parametrize("bad", ["", "xyz", "a" * 63, "a" * 65, None, 123, "g" * 64])
+def test_invalid_sha256_is_dropped_not_errored(bad):
+    r = parse_manifest(_manifest(sha256=bad), "1.0.0")
+    assert r.status is not UpdateStatus.ERROR
+    assert r.sha256 == ""
+
+
+def test_missing_sha256_defaults_to_empty():
+    assert parse_manifest(_manifest(), "1.0.0").sha256 == ""
+
