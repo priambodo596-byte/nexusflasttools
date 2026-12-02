@@ -174,15 +174,18 @@ class MainWindow(FluentWindow):
     def _update_checked(self, r: UpdateResult) -> None:
         manual = bool(self._update_thread and self._update_thread.manual)
         if r.status is UpdateStatus.AVAILABLE:
+            self.topbar.set_update_available(r.latest, r.url)
             bar = InfoBar.info(f"Version {r.latest} is available", r.notes or f"You have {APP_VERSION}.",
                                duration=-1, position=InfoBarPosition.TOP_RIGHT, parent=self)
             btn = PushButton("Open download page", bar)
             btn.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(r.url)))
             bar.addWidget(btn)
-        elif manual and r.status is UpdateStatus.UP_TO_DATE:
-            self.ctx.toast("success", "You are up to date", f"Version {APP_VERSION} is the latest.")
-        elif manual:
-            self.ctx.toast("warning", "Could not check for updates", r.error or "Unknown error")
+        else:
+            self.topbar.set_update_available("", "")    # no update, or the check failed: button stays hidden
+            if manual and r.status is UpdateStatus.UP_TO_DATE:
+                self.ctx.toast("success", "You are up to date", f"Version {APP_VERSION} is the latest.")
+            elif manual:
+                self.ctx.toast("warning", "Could not check for updates", r.error or "Unknown error")
 
     # ---- behaviour
     def navigate(self, key: str) -> None:

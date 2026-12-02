@@ -1,12 +1,13 @@
-"""Top bar: logo, global search (jumps to pages), notifications, settings."""
+"""Top bar: logo, global search (jumps to pages), notifications, update button, settings."""
 from __future__ import annotations
 
 from typing import Callable
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QCompleter, QHBoxLayout, QMenu, QWidget
 from qfluentwidgets import FluentIcon as FIF
-from qfluentwidgets import SearchLineEdit, StrongBodyLabel, TransparentToolButton
+from qfluentwidgets import PushButton, SearchLineEdit, StrongBodyLabel, TransparentToolButton
 
 from config.constants import APP_NAME
 from services.notification_service import Notification
@@ -32,6 +33,15 @@ class TopBar(QWidget):
         self.search.returnPressed.connect(self._go)
         self.search.searchSignal.connect(lambda _t: self._go())
         lay.addWidget(self.search)
+
+        # Hidden until a check finds a newer version (see set_update_available); never shown speculatively.
+        self._update_url = ""
+        self.update_btn = PushButton(FIF.UPDATE, "Update available", self)
+        self.update_btn.setToolTip("A newer version is available - click to open the download page")
+        self.update_btn.clicked.connect(self._open_update)
+        self.update_btn.setVisible(False)
+        lay.addWidget(self.update_btn)
+
         self.bell = TransparentToolButton(FIF.RINGER, self)
         self.bell.setToolTip("Notifications")
         self.bell.clicked.connect(self._show_notifications)
@@ -59,3 +69,16 @@ class TopBar(QWidget):
     def focus_search(self) -> None:
         self.search.setFocus()
         self.search.selectAll()
+
+    def set_update_available(self, version: str, url: str) -> None:
+        """Show and enable the button for a newer version at url. Call with ("", "") to hide it again
+        (no update, or the installed version is current)."""
+        self._update_url = url
+        has_update = bool(version and url)
+        self.update_btn.setText(f"Update to {version}" if has_update else "Update available")
+        self.update_btn.setVisible(has_update)
+        self.update_btn.setEnabled(has_update)
+
+    def _open_update(self) -> None:
+        if self._update_url:
+            QDesktopServices.openUrl(QUrl(self._update_url))
