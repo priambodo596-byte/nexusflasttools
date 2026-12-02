@@ -23,5 +23,8 @@ class UpdateCheckThread(QThread):
         except Exception as exc:             # the checker should not raise; a worker thread must never die silently
             log.exception("Update check crashed")
             result = UpdateResult(UpdateStatus.ERROR, "", error=str(exc))
-        log.info("Update check: %s (latest=%s)", result.status.value, result.latest or "-")
+        if result.status is UpdateStatus.ERROR:
+            log.warning("Update check: error - %s", result.error or "unknown error")
+        else:
+            log.info("Update check: %s (latest=%s)", result.status.value, result.latest or "-")
         self.finished_check.emit(result)
