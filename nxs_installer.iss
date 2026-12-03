@@ -7,7 +7,7 @@
 ; Signed build:             ISCC.exe /DSIGN "/Snxsign=signtool.exe sign /fd sha256 /td sha256 /tr http://timestamp.digicert.com /a $f" nxs_installer.iss
 ;   (needs a code signing certificate; sign dist\NexusFlashStudio\NexusFlashStudio.exe with the same signtool command first.
 ;    In the Inno IDE you can instead register the same command once under Tools > Configure Sign Tools, name it "nxsign".)
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.1.1"
 #define MyAppURL "https://github.com/priambodo596-byte/nexusflasttools"
 
 [Setup]
@@ -28,6 +28,8 @@ SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayIcon={app}\NexusFlashStudio.exe
 SetupIconFile=C:\flastools\flastools\resources\icons\app.ico
+; Makes Setup call SHChangeNotify at the end so Explorer refreshes the icon cache for the new shortcuts.
+ChangesAssociations=yes
 #ifdef SIGN
 SignTool=nxsign $f
 SignedUninstaller=yes
@@ -41,11 +43,13 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "C:\flastools\flastools\dist\NexusFlashStudio\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Standalone copy of the icon so shortcuts can reference it explicitly (instead of relying on the exe's embedded icon / Explorer's cached one).
+Source: "C:\flastools\flastools\resources\icons\app.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Nexus Flash Studio"; Filename: "{app}\NexusFlashStudio.exe"
-Name: "{group}\Uninstall Nexus Flash Studio"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Nexus Flash Studio"; Filename: "{app}\NexusFlashStudio.exe"; Tasks: desktopicon
+Name: "{group}\Nexus Flash Studio"; Filename: "{app}\NexusFlashStudio.exe"; IconFilename: "{app}\app.ico"
+Name: "{group}\Uninstall Nexus Flash Studio"; Filename: "{uninstallexe}"; IconFilename: "{app}\app.ico"
+Name: "{autodesktop}\Nexus Flash Studio"; Filename: "{app}\NexusFlashStudio.exe"; IconFilename: "{app}\app.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\NexusFlashStudio.exe"; Description: "{cm:LaunchProgram,Nexus Flash Studio}"; Flags: nowait postinstall skipifsilent

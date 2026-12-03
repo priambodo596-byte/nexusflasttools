@@ -5,7 +5,7 @@ from enum import Enum
 
 APP_NAME = "Nexus Flash Studio"
 APP_ID = "NexusFlashStudio"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.1.1"
 APP_TAGLINE = "One Platform. Every Device. Smarter Firmware Operations."
 MIN_PYTHON = (3, 11)
 TESTED_PYTHON_MAX = (3, 13)   # newest minor release this project's dependency pins were validated against
@@ -42,6 +42,17 @@ DEPENDENCIES: dict[str, tuple[str, bool]] = {
     "PySide6": ("PySide6", True),
     "qfluentwidgets": ("PySide6-Fluent-Widgets", True),
     "platformdirs": ("platformdirs", True),
+    "cryptography": ("cryptography", True),
     "serial": ("pyserial", False),
     "usb": ("pyusb", False),
 }
+
+
+# ---- Lisensi (server: C:\flastools\fullstack) ----
+# URL API lisensi. HTTPS wajib (HTTP hanya untuk localhost). Bisa dioverride lewat env NEXUS_LICENSE_API.
+import os as _os
+LICENSE_API_BASE_URL = _os.environ.get("NEXUS_LICENSE_API", "http://localhost:8080")  # DEV sementara; produksi: https://<domain-api>
+# Kunci publik Ed25519 server (base64) yang di-pin di aplikasi. Isi dengan nilai yang dicetak API saat start
+# (atau dari GET /v1/license/public-key) sebelum rilis. Kosong = ambil sekali lewat HTTPS lalu simpan (TOFU).
+LICENSE_PUBLIC_KEY_B64 = _os.environ.get("NEXUS_LICENSE_PUBLIC_KEY", "qQoARpfQQDOtnQCNcoWEpvIHUJ6zuGAntCAs/e9sREw=")
+

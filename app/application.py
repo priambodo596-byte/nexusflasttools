@@ -1,4 +1,4 @@
-"""Qt application entry (imported only when the GUI is actually launched)."""
+﻿"""Qt application entry (imported only when the GUI is actually launched)."""
 from __future__ import annotations
 
 import logging
@@ -58,6 +58,14 @@ def run(project_root: Path) -> int:
 
     app = QApplication(sys.argv)
     app.setWindowIcon(_app_icon())
+
+    # Gerbang lisensi: validasi ke server (atau token offline bertanda tangan) sebelum jendela utama dibuat.
+    from ui.license_gate import ensure_licensed
+
+    license_state = ensure_licensed(boot.paths)
+    if license_state is None:
+        boot.shutdown()
+        return 0
 
     # Batasi akses ke berkas dan folder log hanya untuk pengguna saat ini (hanya jalur GUI;
     # pytest tidak melewati sini, sehingga tidak terkena icacls/chmod).

@@ -7,9 +7,21 @@
 # the certificate itself (from the Windows certificate store or a hardware/cloud token).
 $ErrorActionPreference = "Stop"
 
-python -c "import PySide6, qfluentwidgets, platformdirs" ; if ($LASTEXITCODE -ne 0) { throw "Dependencies missing: pip install -r requirements.txt" }
+Set-Location $PSScriptRoot
 
-pyinstaller --noconfirm --clean nexus_flash_studio.spec
+# Prefer the project's virtual environment; otherwise fall back to whatever "python" is on PATH.
+# Calling PyInstaller via "python -m" avoids "pyinstaller is not recognized" when Scripts\ is not on PATH.
+$venvPython = Join-Path $PSScriptRoot ".venv\Scripts\python.exe"
+if (Test-Path $venvPython) { $py = $venvPython } else { $py = "python" }
+Write-Host "Using Python: $py"
+
+& $py -c "import PySide6, qfluentwidgets, platformdirs" ; if ($LASTEXITCODE -ne 0) { throw "Dependencies missing: $py -m pip install -r requirements.txt" }
+
+& $py -m PyInstaller --version *> $null
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller missing: $py -m pip install pyinstaller" }
+
+& $py -m PyInstaller --noconfirm --clean nexus_flash_studio.spec
+if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed (exit $LASTEXITCODE)." }
 
 # Portable-friendly extras (no third-party drivers or platform-tools are bundled: their licences are not ours to redistribute)
 Copy-Item README.txt dist\NexusFlashStudio\README.txt -Force
