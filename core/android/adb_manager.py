@@ -127,6 +127,19 @@ class AdbManager:
         res = self._run(["pull", remote, str(local_dir.absolute())], serial, timeout=300)
         return self._result_text(res, "pull")
 
+    def read_partition_info(self, serial: str) -> tuple[str, str]:
+        """Read-only partition metadata for System Clone: (/proc/partitions text, /dev/block/by-name listing).
+
+        Only two fixed, read-only commands are run (no user-supplied text reaches the device shell), so this is
+        not a back door around the ``shell`` guard. The by-name listing may be empty without root; that is normal.
+        """
+        parts = self._run(["shell", "cat", "/proc/partitions"], serial, timeout=15)
+        if not parts.ok:
+            raise NexusError("E1005", f"reading /proc/partitions failed: "
+                                      f"{parts.error or parts.stderr.strip() or 'timeout'}")
+        names = self._run(["shell", "ls", "-l", "/dev/block/by-name"], serial, timeout=15)
+        return parts.stdout, (names.stdout if names.ok else "")
+
     # ---- guarded (state-changing)
     def reconnect(self) -> str:
         res = run_command([self._exe(), "reconnect"], timeout=15)

@@ -24,6 +24,10 @@ class FastbootPage(BasePage):
         self.picker = DevicePicker((DeviceKind.FASTBOOT,), self)
         c, lay = card("Target Device", self)
         lay.addLayout(labeled("Fastboot device", self.picker, self))
+        self.rescan_btn = PushButton("Rescan / Diagnose", self)
+        self.rescan_btn.clicked.connect(self.rescan)
+        self.status_lbl = muted("", self)
+        lay.addLayout(row(self.rescan_btn, (self.status_lbl, 1)))
         lay.addWidget(muted("Read-only actions work in every mode. Reboot, flash and boot need Hardware Mode "
                             "(Settings) and always ask for confirmation. Bootloader unlocking is not provided.", self))
         self.root.addWidget(c)
@@ -68,10 +72,36 @@ class FastbootPage(BasePage):
         self.root.addWidget(c)
         self.root.addStretch(1)
 
-        ctx.events.devices_snapshot.connect(self.picker.set_devices)
-        self.picker.set_devices(ctx.devices.registry.snapshot())
+        ctx.events.devices_snapshot.connect(self._on_devices)
+        self._on_devices(ctx.devices.registry.snapshot())
 
     # ---- helpers
+    def _on_devices(self, devices) -> None:
+        self.picker.set_devices(devices)
+        if any(d.kind is DeviceKind.FASTBOOT for d in devices):
+            self.status_lbl.setText("")
+        elif not self.ctx.fastboot.available:
+            self.status_lbl.setText("fastboot.exe tidak ditemukan - tekan Rescan / Diagnose.")
+        else:
+            self.status_lbl.setText("Belum ada device fastboot - tekan Rescan / Diagnose.")
+
+    def rescan(self) -> None:
+        """Force a device scan now and explain (read-only) why no fastboot device is listed."""
+        self.status_lbl.setText("Scanning...")
+        try:
+            self.ctx.monitor.request_scan()
+        except Exception:      # noqa: BLE001 - the diagnosis below still runs
+            pass
+
+        def done(msg: str) -> None:
+            self.status_lbl.setText(msg or "fastboot OK - device terdeteksi.")
+            self._show(msg or "fastboot OK - device terdeteksi.")
+            if not msg:
+                self.picker.set_devices(self.ctx.devices.registry.snapshot())
+
+        self.run_task("Fastboot diagnose", "Device Scanning", lambda _c: self.ctx.fastboot.diagnose(),
+                      done, self._fail, timeout=30)
+
     def _serial(self) -> str | None:
         s = self.picker.serial()
         if not s:

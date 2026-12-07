@@ -37,6 +37,7 @@ from ui.pages.mtk_flasher import MtkFlasherPage
 from ui.pages.plugins import PluginsPage
 from ui.pages.sessions import SessionsPage
 from ui.pages.settings import SettingsPage
+from ui.pages.system_clone import SystemClonePage
 from ui.pages.task_manager import TaskManagerPage
 from ui.theme import themed_stylesheet
 from ui.theme.design_tokens import DARK
@@ -63,7 +64,8 @@ def _app_icon() -> QIcon:
 PAGES: dict[str, type[BasePage]] = {
     "dashboard": DashboardPage, "mtk_flasher": MtkFlasherPage, "fastboot": FastbootPage, "adb_tools": AdbToolsPage,
     "firmware_analyzer": FirmwareAnalyzerPage, "firmware_comparator": FirmwareComparatorPage,
-    "bundle_creator": BundleCreatorPage, "task_manager": TaskManagerPage, "sessions": SessionsPage,
+    "bundle_creator": BundleCreatorPage, "system_clone": SystemClonePage, "task_manager": TaskManagerPage,
+    "sessions": SessionsPage,
     "diagnostics": DiagnosticsPage, "plugins": PluginsPage, "logs": LogsPage,
 }
 

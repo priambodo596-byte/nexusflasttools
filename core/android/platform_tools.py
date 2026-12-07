@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import re
 import shutil
 import sys
@@ -22,8 +23,46 @@ class ToolStatus:
     detail: str = ""
 
 
+def _fallback_dirs() -> list[Path]:
+    """Well-known folders searched when the tool is neither configured nor on PATH.
+
+    Order: next to the app (bundled platform-tools), SDK environment variables, then common install locations.
+    """
+    dirs: list[Path] = []
+    if getattr(sys, "frozen", False):
+        base = Path(sys.executable).resolve().parent
+        dirs += [base, base / "platform-tools", base / "tools" / "platform-tools",
+                 base / "_internal" / "platform-tools"]
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            dirs += [Path(meipass), Path(meipass) / "platform-tools"]
+    root = Path(__file__).resolve().parents[2]
+    dirs += [root / "platform-tools", root / "tools" / "platform-tools"]
+    for var in ("ANDROID_HOME", "ANDROID_SDK_ROOT"):
+        val = os.environ.get(var, "").strip()
+        if val:
+            dirs.append(Path(val) / "platform-tools")
+    if sys.platform == "win32":
+        local = os.environ.get("LOCALAPPDATA", "").strip()
+        if local:
+            dirs.append(Path(local) / "Android" / "Sdk" / "platform-tools")
+        for pf in (os.environ.get("ProgramFiles", ""), os.environ.get("ProgramFiles(x86)", "")):
+            if pf.strip():
+                dirs += [Path(pf) / "Minimal ADB and Fastboot", Path(pf) / "Android" / "platform-tools"]
+        dirs += [Path("C:/platform-tools"), Path("C:/adb"), Path("C:/Android/platform-tools")]
+    else:
+        home = Path.home()
+        dirs += [home / "Android" / "Sdk" / "platform-tools", home / "platform-tools",
+                 Path("/opt/platform-tools"), Path("/usr/local/bin"), Path("/usr/bin")]
+    return dirs
+
+
 def locate(name: str, custom_path: str = "") -> Path | None:
-    """Resolve an executable. A custom path (file or its folder) wins over PATH."""
+    """Resolve an executable. A custom path (file or its folder) wins over PATH.
+
+    Without a custom path: PATH first, then the well-known folders from ``_fallback_dirs()``.
+    A custom path that is set but invalid is NOT silently replaced (the user asked for that exact tool).
+    """
     exe = f"{name}.exe" if sys.platform == "win32" else name
     if custom_path.strip():
         p = Path(custom_path.strip().strip('"'))
@@ -31,7 +70,20 @@ def locate(name: str, custom_path: str = "") -> Path | None:
             p = p / exe
         return _checked(name, p)
     found = shutil.which(name)
-    return _checked(name, Path(found).absolute()) if found else None
+    if found:
+        checked = _checked(name, Path(found).absolute())
+        if checked is not None:
+            return checked
+    for d in _fallback_dirs():
+        cand = d / exe
+        try:
+            if cand.is_file():
+                checked = _checked(name, cand.absolute())
+                if checked is not None:
+                    return checked
+        except OSError:
+            continue
+    return None
 
 
 def _checked(name: str, path: Path) -> Path | None:

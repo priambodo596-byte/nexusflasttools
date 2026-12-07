@@ -97,6 +97,11 @@ class UiContext:
     def task_history(self) -> TaskRepository:
         return TaskRepository(self.db)
 
+    @property
+    def clone(self):
+        from services.clone_service import CloneService
+        return self._r(CloneService)
+
     def toast(self, level: str, title: str, message: str = "") -> None:
         self.notifier.notify(level, title, message)
 

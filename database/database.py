@@ -71,6 +71,29 @@ MIGRATIONS: list[str] = [
     CREATE INDEX idx_compatibility_results_protocol ON compatibility_results(protocol);
     CREATE INDEX idx_compatibility_results_result ON compatibility_results(test_result);
     """,
+    """
+    CREATE TABLE clone_snapshots (
+        snapshot_id TEXT PRIMARY KEY, ts TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',
+        source_kind TEXT NOT NULL, simulated INTEGER NOT NULL DEFAULT 0,
+        device_model TEXT NOT NULL DEFAULT 'Unknown', chipset TEXT NOT NULL DEFAULT 'UNKNOWN',
+        folder TEXT NOT NULL DEFAULT '', manifest_sha256 TEXT NOT NULL DEFAULT '',
+        total_bytes INTEGER NOT NULL DEFAULT 0, profile_json TEXT NOT NULL DEFAULT '{}');
+    CREATE INDEX idx_clone_snapshots_ts ON clone_snapshots(ts);
+    CREATE TABLE clone_partitions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        snapshot_id TEXT NOT NULL REFERENCES clone_snapshots(snapshot_id) ON DELETE CASCADE,
+        name TEXT NOT NULL, slot TEXT NOT NULL DEFAULT '', size_bytes INTEGER,
+        sha256 TEXT NOT NULL DEFAULT '', image_file TEXT NOT NULL DEFAULT '',
+        acquired INTEGER NOT NULL DEFAULT 0, integrity TEXT NOT NULL DEFAULT 'unverified',
+        notes TEXT NOT NULL DEFAULT '', UNIQUE(snapshot_id, name, slot));
+    CREATE INDEX idx_clone_partitions_snapshot ON clone_partitions(snapshot_id);
+    CREATE TABLE clone_plans (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL,
+        source_snapshot_id TEXT NOT NULL REFERENCES clone_snapshots(snapshot_id) ON DELETE CASCADE,
+        target_json TEXT NOT NULL DEFAULT '{}', verdict TEXT NOT NULL DEFAULT 'unknown',
+        plan_json TEXT NOT NULL DEFAULT '{}');
+    CREATE INDEX idx_clone_plans_source ON clone_plans(source_snapshot_id);
+    """,
 ]
 
 

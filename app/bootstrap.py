@@ -19,10 +19,12 @@ from core.devices.device_registry import (
     TOPIC_CONNECTED, TOPIC_DISCONNECTED, DeviceRegistry)
 from core.safety import ModeGuard
 from database.database import Database
+from database.repositories.clone_repo import CloneRepository
 from database.repositories.repos import (
     ActivityRepository, CompatibilityRepository, DeviceHistoryRepository, DeviceProfileRepository,
     FirmwareRepository, PresetRepository, SessionRepository, TaskRepository)
 from services.logging_service import setup_logging
+from services.clone_service import CloneService
 from services.notification_service import NotificationService
 from services.plugin_service import PluginService
 from services.session_service import SessionService
@@ -131,6 +133,7 @@ def bootstrap(project_root: Path, force_portable: bool | None = None) -> Bootstr
         activity.add("session", f"Session {sid} was interrupted; check the device before continuing", "WARNING")
 
     c = DependencyContainer()
+    clone_repo = CloneRepository(db)
     for key, obj in (
         (AppPaths, paths), (SettingsManager, settings_manager), (EventBus, bus), (RuntimeReport, runtime),
         (Database, db), (ModeGuard, guard), (AdbManager, adb), (FastbootManager, fastboot),
@@ -138,6 +141,8 @@ def bootstrap(project_root: Path, force_portable: bool | None = None) -> Bootstr
         (ActivityRepository, activity), (DeviceHistoryRepository, devhist), (DeviceProfileRepository, DeviceProfileRepository(db)),
         (FirmwareRepository, FirmwareRepository(db)),
         (CompatibilityRepository, CompatibilityRepository(db)),
+        (CloneRepository, clone_repo),
+        (CloneService, CloneService(clone_repo, tasks, paths.data_dir / "clones", adb, fastboot)),
         (PresetRepository, PresetRepository(db)), (NotificationService, NotificationService(bus)),
         (SessionService, sessions),
         (PluginService, PluginService(project_root / "plugins", settings_manager)),

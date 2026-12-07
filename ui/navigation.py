@@ -22,6 +22,7 @@ NAV_ITEMS: tuple[NavItem, ...] = (
     NavItem("firmware_analyzer", "Firmware Analyzer", "SEARCH", 4, description="Analyze, scan and explore firmware; check compatibility."),
     NavItem("firmware_comparator", "Compare Firmware", "TILES", 7, description="Compare two firmware packages."),
     NavItem("bundle_creator", "Bundle Creator", "ZIP_FOLDER", 5, description="Package firmware into ZIP / .nfb bundles."),
+    NavItem("system_clone", "System Clone", "COPY", 17, description="Read-only device snapshots, offline firmware import, partition explorer and integrity checks."),
     NavItem("task_manager", "Task Manager", "SYNC", 7, description="Track background operations."),
     NavItem("sessions", "Sessions", "HISTORY", 7, description="History of flash sessions."),
     NavItem("diagnostics", "Diagnostics", "HEART", 7, description="Environment, drivers and recovery assistant."),
