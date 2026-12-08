@@ -10,7 +10,7 @@ from pathlib import Path
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QToolTip, QWidget
-from qfluentwidgets import BodyLabel, ComboBox, LineEdit, PrimaryPushButton, PushButton, isDarkTheme
+from qfluentwidgets import BodyLabel, CheckBox, ComboBox, LineEdit, PrimaryPushButton, PushButton, isDarkTheme
 
 from core.clone.models import IntegrityStatus, PartitionEntry, SystemSnapshot
 from core.devices.models import DeviceKind

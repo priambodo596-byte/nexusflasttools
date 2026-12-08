@@ -95,6 +95,7 @@ def test_symlink_member_flagged(tmp_path: Path) -> None:
     assert any("symlink" in i for i in issues)
 
 
+@pytest.mark.filterwarnings("ignore:Duplicate name:UserWarning")
 def test_duplicate_entry_flagged(tmp_path: Path) -> None:
     # Create a zip with duplicate entry names by writing twice under same name
     p = tmp_path / "dup.zip"
