@@ -91,6 +91,9 @@ def _http_json(method: str, url: str, body: dict | None = None) -> tuple[int, di
         raw = e.read(MAX_RESPONSE_BYTES + 1)
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         raise _NetworkError(str(e)) from e
+    if status >= 500:
+        # Server/proxy/platform bermasalah: bukan keputusan lisensi, perlakukan sebagai tidak terjangkau.
+        raise _NetworkError(f"server error {status}")
     if len(raw) > MAX_RESPONSE_BYTES:
         raise _NetworkError("respons terlalu besar")
     try:
@@ -124,19 +127,55 @@ def verify_offline_token(token: str, public_key_b64: str, fingerprint: str, now:
 
 
 class LicenseManager:
-    def __init__(self, store: LicenseStore, base_url: str, fingerprint: str, app_version: str, pinned_public_key_b64: str = "") -> None:
+    def __init__(
+        self,
+        store: LicenseStore,
+        base_url: str,
+        fingerprint: str,
+        app_version: str,
+        pinned_public_key_b64: str = "",
+        fallback_urls: tuple[str, ...] = (),
+    ) -> None:
         self._store = store
         self._fp = fingerprint
         self._version = app_version
         self._pinned = pinned_public_key_b64.strip()
         self._base_url_raw = base_url
-        self._base_url: str | None = None
+        self._fallback_raw = tuple(u for u in fallback_urls if u and u.strip())
+        self._bases_cache: list[str] | None = None
 
     # ---- util ----
-    def _url(self, path: str) -> str:
-        if self._base_url is None:
-            self._base_url = normalize_base_url(self._base_url_raw)
-        return f"{self._base_url}{path}"
+    def _bases(self) -> list[str]:
+        """URL utama (wajib valid) diikuti URL cadangan (yang tidak valid dilewati)."""
+        if self._bases_cache is None:
+            bases = [normalize_base_url(self._base_url_raw)]  # ValueError bila konfigurasi utama salah
+            for raw in self._fallback_raw:
+                try:
+                    u = normalize_base_url(raw)
+                except ValueError:
+                    log.warning("URL cadangan lisensi diabaikan (tidak valid): %s", raw)
+                    continue
+                if u not in bases:
+                    bases.append(u)
+            self._bases_cache = bases
+        return self._bases_cache
+
+    def _call(self, method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+        """Coba URL utama lalu cadangan. URL yang terakhir berhasil dicoba lebih dulu pada panggilan berikutnya."""
+        bases = self._bases()
+        last: _NetworkError | None = None
+        for base in list(bases):
+            try:
+                result = _http_json(method, f"{base}{path}", body)
+            except _NetworkError as e:
+                log.info("server lisensi %s tidak terjangkau: %s", base, e)
+                last = e
+                continue
+            if bases[0] != base:
+                bases.remove(base)
+                bases.insert(0, base)
+            return result
+        raise last if last is not None else _NetworkError("tidak ada URL server lisensi")
 
     def stored_key(self) -> str:
         return str(self._store.load().get("license_key", ""))
@@ -148,7 +187,7 @@ class LicenseManager:
         saved = str(self._store.load().get("public_key_b64", ""))
         if saved:
             return saved
-        _, body = _http_json("GET", self._url("/v1/license/public-key"))
+        _, body = self._call("GET", "/v1/license/public-key")
         key = str(body.get("public_key_b64", ""))
         if body.get("algorithm") != "ed25519" or not key:
             raise _NetworkError("kunci publik server tidak valid")
@@ -191,18 +230,22 @@ class LicenseManager:
     # ---- internal ----
     def _validate_online(self, key: str, persist: bool) -> LicenseState:
         try:
-            url = self._url("/v1/license/validate")
+            self._bases()
         except ValueError as e:
             return LicenseState(LicenseStatus.ERROR, str(e), code="bad_config")
 
         try:
-            status, body = _http_json("POST", url, {"license_key": key, "device_fingerprint": self._fp, "app_version": self._version})
+            status, body = self._call(
+                "POST", "/v1/license/validate", {"license_key": key, "device_fingerprint": self._fp, "app_version": self._version}
+            )
         except _NetworkError:
             if persist and self.stored_key() == key:
                 raise  # check() akan jatuh ke jalur offline
             return LicenseState(LicenseStatus.OFFLINE_EXPIRED, "Tidak dapat menghubungi server lisensi. Periksa koneksi internet.", code="network")
 
         if status == 429:
+            if persist and self.stored_key() == key:
+                raise _NetworkError("rate limited")  # lisensi tersimpan tetap bisa dipakai lewat token offline
             return LicenseState(LicenseStatus.REJECTED, "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.", code="rate_limited")
         if status >= 400 and not body.get("valid"):
             msg = (body.get("error") or {}).get("message") if isinstance(body.get("error"), dict) else None

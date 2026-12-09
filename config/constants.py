@@ -52,6 +52,10 @@ DEPENDENCIES: dict[str, tuple[str, bool]] = {
 # URL API lisensi. HTTPS wajib (HTTP hanya untuk localhost). Bisa dioverride lewat env NEXUS_LICENSE_API.
 import os as _os
 LICENSE_API_BASE_URL = _os.environ.get("NEXUS_LICENSE_API", "http://localhost:8080")  # DEV sementara; produksi: https://<domain-api>
+# URL cadangan (dipisah koma), dicoba berurutan jika URL utama tidak terjangkau. Contoh: server kedua / domain lain.
+LICENSE_API_FALLBACK_URLS: tuple[str, ...] = tuple(
+    u.strip() for u in _os.environ.get("NEXUS_LICENSE_API_FALLBACK", "").split(",") if u.strip()
+)
 # Kunci publik Ed25519 server (base64) yang di-pin di aplikasi. Isi dengan nilai yang dicetak API saat start
 # (atau dari GET /v1/license/public-key) sebelum rilis. Kosong = ambil sekali lewat HTTPS lalu simpan (TOFU).
 LICENSE_PUBLIC_KEY_B64 = _os.environ.get("NEXUS_LICENSE_PUBLIC_KEY", "qQoARpfQQDOtnQCNcoWEpvIHUJ6zuGAntCAs/e9sREw=")

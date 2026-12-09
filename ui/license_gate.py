@@ -1,4 +1,4 @@
-﻿"""Gerbang lisensi saat start-up (Qt). Dipanggil dari app/application.py sebelum MainWindow dibuat."""
+"""Gerbang lisensi saat start-up (Qt). Dipanggil dari app/application.py sebelum MainWindow dibuat."""
 from __future__ import annotations
 
 import logging
@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from config.constants import APP_VERSION, LICENSE_API_BASE_URL, LICENSE_PUBLIC_KEY_B64
+from config.constants import APP_VERSION, LICENSE_API_BASE_URL, LICENSE_API_FALLBACK_URLS, LICENSE_PUBLIC_KEY_B64
 from config.settings import AppPaths
 from core.licensing.client import LicenseManager, LicenseState
 from core.licensing.fingerprint import get_device_fingerprint
@@ -76,6 +76,7 @@ def build_manager(paths: AppPaths) -> LicenseManager:
         fingerprint=get_device_fingerprint(),
         app_version=APP_VERSION,
         pinned_public_key_b64=LICENSE_PUBLIC_KEY_B64,
+        fallback_urls=LICENSE_API_FALLBACK_URLS,
     )
 
 
