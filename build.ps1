@@ -1,10 +1,15 @@
 # Build NexusFlashStudio.exe (Windows). Run from C:\flastools inside the activated virtual environment.
 #
-# Code signing (optional): set $env:NXS_SIGN_CMD to a signtool.exe command with {file} as a placeholder, e.g.
-#   $env:NXS_SIGN_CMD = 'signtool.exe sign /fd sha256 /td sha256 /tr http://timestamp.digicert.com /a "{file}"'
-# Leave it unset to produce an unsigned build (Windows may then warn via SmartScreen, or Smart App Control may
-# block it outright with no override). This script never stores or asks for certificate secrets; signtool reads
-# the certificate itself (from the Windows certificate store or a hardware/cloud token).
+# Code signing (optional, publisher: PT PALOS - Palembang Security Operating System):
+#   Option A (recommended once the CA certificate is installed): select it by subject name --
+#     $env:NXS_SIGN_CERT_SUBJECT = 'PT PALOS'
+#     (exact subject/company name on the code-signing certificate; signtool /n matches it)
+#   Option B: set $env:NXS_SIGN_CMD to a full signtool.exe command with {file} as a placeholder, e.g.
+#     $env:NXS_SIGN_CMD = 'signtool.exe sign /fd sha256 /td sha256 /tr http://timestamp.digicert.com /n "PT PALOS" "{file}"'
+# The certificate must be a real code-signing certificate issued by a public CA after company
+# validation (OV/EV, usually on a hardware/cloud token since 2023). A self-signed certificate
+# does NOT remove SmartScreen warnings. Leave both unset for an unsigned build. This script
+# never stores or asks for certificate secrets; signtool reads the certificate itself.
 $ErrorActionPreference = "Stop"
 
 Set-Location $PSScriptRoot
@@ -27,14 +32,20 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller build failed (exit $LASTEXITCODE).
 Copy-Item README.txt dist\NexusFlashStudio\README.txt -Force
 
 $exe = "dist\NexusFlashStudio\NexusFlashStudio.exe"
-if ($env:NXS_SIGN_CMD) {
+$signCmd = $env:NXS_SIGN_CMD
+if (-not $signCmd -and $env:NXS_SIGN_CERT_SUBJECT) {
+    $signCmd = 'signtool.exe sign /fd sha256 /td sha256 /tr http://timestamp.digicert.com /n "' + $env:NXS_SIGN_CERT_SUBJECT + '" "{file}"'
+}
+if ($signCmd) {
     Write-Host "Signing $exe ..."
-    $cmd = $env:NXS_SIGN_CMD -replace '\{file\}', $exe
+    $cmd = $signCmd -replace '\{file\}', $exe
     Invoke-Expression $cmd
     if ($LASTEXITCODE -ne 0) { throw "Signing failed (exit $LASTEXITCODE). Build output is in dist\, but it is unsigned." }
-    Write-Host "Signed OK."
+    & signtool.exe verify /pa /v $exe
+    if ($LASTEXITCODE -ne 0) { throw "Signature verification failed (exit $LASTEXITCODE)." }
+    Write-Host "Signed and verified OK."
 } else {
-    Write-Host "NXS_SIGN_CMD not set: build is UNSIGNED."
+    Write-Host "NXS_SIGN_CERT_SUBJECT / NXS_SIGN_CMD not set: build is UNSIGNED."
 }
 
 Write-Host "Build finished: $exe"

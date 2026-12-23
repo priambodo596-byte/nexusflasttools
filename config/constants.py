@@ -7,14 +7,16 @@ APP_NAME = "Nexus Flash Studio"
 APP_ID = "NexusFlashStudio"
 APP_VERSION = "0.1.1"
 APP_TAGLINE = "One Platform. Every Device. Smarter Firmware Operations."
+COMPANY_NAME = "PT PALOS"
+COMPANY_FULL_NAME = "PT PALOS - Palembang Security Operating System"
 MIN_PYTHON = (3, 11)
 TESTED_PYTHON_MAX = (3, 13)   # newest minor release this project's dependency pins were validated against
 
 SETTINGS_SCHEMA_VERSION = 1
 PORTABLE_FLAG_FILENAME = "portable.flag"
 
-# Update check (GitHub only; no own server). The manifest is a small JSON file in the repository root.
-UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/priambodo596-byte/nexusflasttools/main/version.json"
+# Update check: manifest bertanda tangan dari server Nexus sendiri
+# (GET /v1/app/latest, lihat UPDATE_MANIFEST_URL di bawah setelah URL API).
 RELEASES_PAGE_URL = "https://github.com/priambodo596-byte/nexusflasttools/releases/latest"
 UPDATE_REPO_PATH_PREFIX = "/priambodo596-byte/nexusflasttools/"
 
@@ -56,6 +58,7 @@ LICENSE_API_BASE_URL = _os.environ.get("NEXUS_LICENSE_API", "https://nexus-api.1
 LICENSE_API_FALLBACK_URLS: tuple[str, ...] = tuple(
     u.strip() for u in _os.environ.get("NEXUS_LICENSE_API_FALLBACK", "").split(",") if u.strip()
 )
+UPDATE_MANIFEST_URL = f"{LICENSE_API_BASE_URL.rstrip('/')}/v1/app/latest"
 # Kunci publik Ed25519 server produksi (base64) yang di-pin di aplikasi, diambil dari
 # GET /v1/license/public-key server live. Kosong = ambil sekali lewat HTTPS lalu simpan (TOFU).
 LICENSE_PUBLIC_KEY_B64 = _os.environ.get("NEXUS_LICENSE_PUBLIC_KEY", "19d+6kjTq0toB4l2tlP4h0DoBs/cVKeaYkyuZOv9+cs=")

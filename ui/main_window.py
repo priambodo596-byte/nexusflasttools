@@ -167,7 +167,7 @@ class MainWindow(FluentWindow):
                         ("Ctrl+U", lambda: self.check_updates(manual=True))):
             QShortcut(QKeySequence(seq), self, activated=fn)
 
-    # ---- updates (detection only: the user downloads from the GitHub release page)
+    # ---- updates (signed manifest from the Nexus server; see core/update/)
     def check_updates(self, manual: bool = False) -> None:
         if self._update_thread is not None and self._update_thread.isRunning():
             return
@@ -176,7 +176,7 @@ class MainWindow(FluentWindow):
         self._update_thread = t
         t.start()
         if manual:
-            self.ctx.toast("info", "Checking for updates", "Contacting GitHub...")
+            self.ctx.toast("info", "Checking for updates", "Contacting the Nexus update server...")
 
     def _update_checked(self, r: UpdateResult) -> None:
         manual = bool(self._update_thread and self._update_thread.manual)
@@ -208,7 +208,7 @@ class MainWindow(FluentWindow):
         if self._download_thread is not None and self._download_thread.isRunning():
             return
         if not confirm(self, f"Update to {r.latest}?",
-                       f"This downloads the installer from GitHub, checks its checksum, then runs it.\n"
+                       f"This downloads the signed PT PALOS release, checks its checksum, then runs it.\n"
                        f"{APP_NAME} will close so the installer can replace its files.\n\n"
                        + (r.notes or "")):
             return

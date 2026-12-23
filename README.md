@@ -45,7 +45,7 @@ No physical device is needed. GUI modules are not imported by the test suite (11
 .\build_installer.ps1   # produces installer_output\NexusFlashStudio_Setup.exe + its .sha256.txt
 ```
 
-Both are unsigned by default. To sign, set `$env:NXS_SIGN_CMD` to your `signtool.exe` command (with `{file}` as a placeholder for the file being signed) *before* running `build.ps1`, then run `build_installer.ps1` in the same session -- see the comments at the top of each script and of `nxs_installer.iss`. Signing needs a code signing certificate, which this project does not provide.
+Both are unsigned by default. The publisher is **PT PALOS - Palembang Security Operating System** (exe version metadata and installer publisher already carry that name). To sign, install the PT PALOS code-signing certificate, set `$env:NXS_SIGN_CERT_SUBJECT = 'PT PALOS'` (exact certificate subject) *before* running `build.ps1`, then run `build_installer.ps1` in the same session; both scripts sign with SHA-256 + RFC 3161 timestamp and verify the signature afterwards. A full custom command can still be given via `$env:NXS_SIGN_CMD`. The certificate itself must be bought from a public CA with company validation (OV/EV, normally on a hardware/cloud token); a self-signed certificate does not remove SmartScreen warnings, and this project does not provide one.
 
 ## Run from source
 
@@ -60,10 +60,10 @@ Prefer to inspect or build it yourself? Use the Setup steps above (`pip install 
   ```
 - Builds from any other place (re-uploads, forks, "cracked" or "pro" copies) are not published by this project. Treat them as untrusted.
 - Unsigned installers can be blocked by Windows **Smart App Control** (no "Run anyway" option) or warned about by SmartScreen (**More info > Run anyway**). Signed releases will say so in their release notes; until then use the source route above.
-- The app checks for a newer version on startup by reading `version.json` from this repository (Settings can turn this off; **Ctrl+U** checks manually). When a newer version is found, an "Update to X" button appears in the top bar (otherwise it stays hidden). What it does depends on `version.json`:
-  - If `version.json` publishes a matching `"sha256"` for that release's installer, clicking it downloads the installer, verifies the checksum, and runs it (the app closes first so the installer can replace its files). A checksum mismatch cancels the download; nothing unverified is ever run.
-  - Without a `sha256` (or if it doesn't match), clicking it just opens the release page in the browser -- same as before.
-  - `build_installer.ps1` prints the hash to paste into `version.json` after each build.
+- The app checks for a newer version on startup against our own Nexus server, `GET https://nexus-api.191.222.39.22.sslip.io/v1/app/latest` (Settings can turn this off; **Ctrl+U** checks manually; a failed check never disturbs the app). The server signs the release manifest (version, download URL, release notes, SHA-256, publisher PT PALOS) with its Ed25519 key, and the app only trusts it after verifying that signature against the public key pinned in the app. When a newer version is found, an "Update to X" button appears in the top bar (otherwise it stays hidden):
+  - If the signed manifest publishes a matching `"sha256"` for that release's installer, clicking it downloads the installer, verifies the checksum, and runs it (the app closes first so the installer can replace its files). A checksum mismatch cancels the download; nothing unverified is ever run.
+  - Without a `sha256`, clicking it just opens the download page in the browser.
+  - To announce a release, set `APP_LATEST_VERSION`, `APP_LATEST_DOWNLOAD_URL`, `APP_LATEST_RELEASE_NOTES` and `APP_LATEST_SHA256` in the Coolify environment of the Nexus server and restart the API; `build_installer.ps1` prints the hash. `version.json` in this repository is only a human-readable mirror.
 
 ## License and name
 
