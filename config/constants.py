@@ -51,8 +51,8 @@ DEPENDENCIES: dict[str, tuple[str, bool]] = {
 # ---- Lisensi (server: C:\flastools\fullstack) ----
 # URL API lisensi. HTTPS wajib (HTTP hanya untuk localhost). Bisa dioverride lewat env NEXUS_LICENSE_API.
 import os as _os
-LICENSE_API_BASE_URL = _os.environ.get("NEXUS_LICENSE_API", "http://localhost:8080")  # DEV sementara; produksi: https://<domain-api>
-# Kunci publik Ed25519 server (base64) yang di-pin di aplikasi. Isi dengan nilai yang dicetak API saat start
-# (atau dari GET /v1/license/public-key) sebelum rilis. Kosong = ambil sekali lewat HTTPS lalu simpan (TOFU).
-LICENSE_PUBLIC_KEY_B64 = _os.environ.get("NEXUS_LICENSE_PUBLIC_KEY", "qQoARpfQQDOtnQCNcoWEpvIHUJ6zuGAntCAs/e9sREw=")
+LICENSE_API_BASE_URL = _os.environ.get("NEXUS_LICENSE_API", "https://nexus-api.191.222.39.22.sslip.io")
+# Kunci publik Ed25519 server produksi (base64) yang di-pin di aplikasi, diambil dari
+# GET /v1/license/public-key server live. Kosong = ambil sekali lewat HTTPS lalu simpan (TOFU).
+LICENSE_PUBLIC_KEY_B64 = _os.environ.get("NEXUS_LICENSE_PUBLIC_KEY", "19d+6kjTq0toB4l2tlP4h0DoBs/cVKeaYkyuZOv9+cs=")
 
